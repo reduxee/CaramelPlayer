@@ -62,7 +62,36 @@ enum LyricsParser {
         }
 
         // 按时间排序，保证二分 / 线性查找当前行时顺序正确
-        return result.sorted { $0.time < $1.time }
+        let sorted = result.sorted { $0.time < $1.time }
+
+        // 合并时间戳相同的多行：双语 / 粤拼歌词常见「中文行 + 读音行」共用同一个时间点，
+        // 合并为一行（文本用换行分隔）后，滚动定位与高亮都以整体为单位，两行会一起高亮
+        return mergeSameTimestamp(sorted)
+    }
+
+    /// 把时间点相同的歌词行合并为一行，文本按出现顺序以换行连接
+    ///
+    /// - 例：`[00:23.56]曾看着同星空` 与 `[00:23.56]zang hon zoe tong sing hong`
+    ///   → 一行两段文本，界面上下相邻显示、同时高亮；
+    /// - 完全重复的文本会被去重；空文本行（纯间奏标记）不会引入多余空行。
+    private static func mergeSameTimestamp(_ lines: [LyricLine]) -> [LyricLine] {
+        // 每组：时间点 + 该时间点下的多段文本
+        var groups: [(time: TimeInterval, texts: [String])] = []
+
+        for line in lines {
+            let text = line.text.trimmingCharacters(in: .whitespaces)
+            if let lastIndex = groups.indices.last,
+               abs(groups[lastIndex].time - line.time) <= 0.001 {
+                // 同一时间点：追加文本（去重、忽略空行）
+                if !text.isEmpty, !groups[lastIndex].texts.contains(text) {
+                    groups[lastIndex].texts.append(text)
+                }
+            } else {
+                groups.append((time: line.time, texts: text.isEmpty ? [] : [text]))
+            }
+        }
+
+        return groups.map { LyricLine(time: $0.time, text: $0.texts.joined(separator: "\n")) }
     }
 
     /// 从正则匹配结果换算秒数

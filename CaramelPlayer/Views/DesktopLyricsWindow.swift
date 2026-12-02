@@ -32,7 +32,10 @@ final class DesktopLyricsController: ObservableObject {
     }
     /// 歌词字号（18...48）
     @Published var fontSize: Double {
-        didSet { UserDefaults.standard.set(fontSize, forKey: Keys.fontSize) }
+        didSet {
+            UserDefaults.standard.set(fontSize, forKey: Keys.fontSize)
+            resizePanel()
+        }
     }
     /// 文字颜色（索引对应 palette）
     @Published var colorIndex: Int {
@@ -50,9 +53,13 @@ final class DesktopLyricsController: ObservableObject {
     // MARK: - 面板
 
     private var panel: NSPanel?
+
+    /// 面板高度：按字号预留最多两行歌词（双语歌词中文 + 读音），避免大字时被裁切
+    private var panelHeight: CGFloat { max(120, CGFloat(fontSize) * 2.9 + 40) }
+
     /// 面板默认停靠位置：主屏底部居中
     private var defaultFrame: NSRect {
-        let size = NSSize(width: 800, height: 96)
+        let size = NSSize(width: 800, height: panelHeight)
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         return NSRect(x: screen.midX - size.width / 2,
                       y: screen.minY + 120,
@@ -85,6 +92,7 @@ final class DesktopLyricsController: ObservableObject {
     private func syncPanel() {
         if isVisible {
             ensurePanel()
+            resizePanel()
             applyLockState()
             panel?.orderFrontRegardless()
             clampPanelToScreen()
@@ -134,6 +142,17 @@ final class DesktopLyricsController: ObservableObject {
     private func applyLockState() {
         panel?.isMovableByWindowBackground = !isLocked
     }
+
+    /// 字号变化后调整面板高度（宽度与位置保持不变）
+    private func resizePanel() {
+        guard let panel else { return }
+        let newHeight = panelHeight
+        guard abs(panel.frame.height - newHeight) > 0.5 else { return }
+        var frame = panel.frame
+        frame.size.height = newHeight
+        panel.setFrame(frame, display: true)
+        clampPanelToScreen()
+    }
 }
 
 /// 桌面歌词面板内容：当前演唱行 + 悬浮控制条（关闭 / 锁定 / 解锁）
@@ -154,12 +173,10 @@ private struct DesktopLyricsView: View {
 
     var body: some View {
         ZStack {
-            // 解锁状态下悬浮：整块歌词垫一层黑色半透明背景（锁定后不显示）
-            if isHovering && !controller.isLocked {
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(.black.opacity(0.45))
-                    .transition(.opacity)
-            }
+            // 解锁状态下鼠标悬浮：铺满整个面板的黑色半透明底
+            // 尺寸固定为窗口大小（只随字号变化），不随歌词文字长短伸缩
+            RoundedRectangle(cornerRadius: 14)
+                .fill(isHovering && !controller.isLocked ? Color.black.opacity(0.45) : Color.clear)
 
             Group {
                 if let line = currentLine {
@@ -174,7 +191,9 @@ private struct DesktopLyricsView: View {
             // 双层阴影：在任意桌面壁纸上都保持可读（透明背景的补偿）
             .shadow(color: .black.opacity(0.55), radius: 2.5, x: 0, y: 1)
             .shadow(color: .black.opacity(0.4), radius: 0.6, x: 0, y: 0)
-            .lineLimit(1)
+            // 双语歌词（中文 + 读音）合并后是两行文本：上下居中展示，两行一起高亮
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
             .minimumScaleFactor(0.4)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

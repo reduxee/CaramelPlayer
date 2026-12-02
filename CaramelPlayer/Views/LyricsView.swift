@@ -11,6 +11,8 @@ import SwiftUI
 struct LyricsView: View {
 
     @ObservedObject private var player = PlayerManager.shared
+    /// 歌词面板显示设置（字号等，可在设置页调整）
+    @ObservedObject private var settings = LyricsPanelSettings.shared
 
     var body: some View {
         Group {
@@ -36,7 +38,8 @@ struct LyricsView: View {
                 VStack(spacing: 22) {
                     ForEach(Array(player.currentLyrics.lines.enumerated()), id: \.element.id) { index, line in
                         LyricRowView(line: line,
-                                     isActive: player.activeLyricIndex == index) {
+                                     isActive: player.activeLyricIndex == index,
+                                     fontSize: CGFloat(settings.fontSize)) {
                             // 点击歌词行 → 跳转到这句歌词的时间点（高亮随播放进度切换）
                             player.seek(to: line.time)
                         }
@@ -87,7 +90,7 @@ struct LyricsView: View {
             VStack(spacing: 12) {
                 ForEach(player.currentLyrics.lines) { line in
                     Text(line.text)
-                        .font(.system(size: 17))
+                        .font(.system(size: max(12, CGFloat(settings.fontSize) - 2)))
                         .foregroundStyle(.primary.opacity(0.5))
                         .multilineTextAlignment(.center)
                 }
@@ -117,11 +120,13 @@ struct LyricsView: View {
     }
 }
 
-/// 单行歌词：常规态 19pt 半透明 / 高亮态 21pt 加粗纯色；悬浮显示背景色；点击 seek 到该行时间
+/// 单行歌词：常规态 = 设置字号半透明 / 高亮态 = 字号 +2pt 加粗纯色；悬浮 / 演唱中显示灰色背景；点击 seek 到该行时间
 private struct LyricRowView: View {
 
     let line: LyricLine
     let isActive: Bool
+    /// 常规行字号（来自设置页，高亮行在此基础上 +2pt）
+    let fontSize: CGFloat
     let onTap: () -> Void
 
     @State private var isHovering = false
@@ -135,16 +140,16 @@ private struct LyricRowView: View {
         // 两版文字宽度不同、居中错位，表现为行首文字缺失（如「混音：…」只剩「：…」）、
         // 整行先消失 0.x 秒再出现。
         //
-        // 现在两层文字的字号是**固定常量**（19pt / 21pt），isActive 只驱动 opacity，
+        // 现在两层文字的字号是**固定常量**（settings.fontSize / +2pt），isActive 只驱动 opacity，
         // 而 opacity 可以安全插值 → 高亮切换能做成柔和过渡，且永远不会让 font 参与动画。
-        // 两层同时参与布局，行高恒等于 21pt 版本，切换不触发任何重排。
+        // 两层同时参与布局，行高恒等于高亮字号版本，切换不触发任何重排。
         return ZStack {
             Text(text)
-                .font(.system(size: 19))
+                .font(.system(size: fontSize))
                 .foregroundStyle(Color.primary.opacity(0.35))
                 .opacity(isActive ? 0 : 1)
             Text(text)
-                .font(.system(size: 21, weight: .bold))
+                .font(.system(size: fontSize + 2, weight: .bold))
                 .foregroundStyle(Color.primary)
                 .opacity(isActive ? 1 : 0)
         }
@@ -153,9 +158,12 @@ private struct LyricRowView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
         .background(
-            // 悬浮背景色（与按钮一致的半透明白色；当前行不重复加背景，保持高亮主导）
+            // 当前演唱行：灰色淡底，突出「正在唱的这一句」；
+            // 其余行：鼠标悬浮时显示更浅的灰色背景
             RoundedRectangle(cornerRadius: 8)
-                .fill(isHovering && !isActive ? Theme.hoverFill : Color.clear)
+                .fill(isActive
+                      ? Color.primary.opacity(0.10)
+                      : (isHovering ? Theme.hoverFill : Color.clear))
         )
         .contentShape(Rectangle())
         .onHover { hovering in isHovering = hovering }
