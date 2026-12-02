@@ -10,6 +10,7 @@ import AppKit
 struct PlayerControlsBar: View {
 
     @ObservedObject private var player = PlayerManager.shared
+    @ObservedObject private var desktop = DesktopLyricsController.shared
 
     /// 顶部 2pt 进度条使用的进度（0...1）
     private var progressFraction: Double {
@@ -150,6 +151,20 @@ struct PlayerControlsBar: View {
 
     private var trailingControls: some View {
         HStack(spacing: 12) {
+            // 桌面歌词开关（收藏心形左侧）
+            Button {
+                desktop.toggle()
+            } label: {
+                Text("词")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(desktop.isVisible ? Theme.caramel : Theme.secondary)
+                    .frame(width: 24, height: 22)
+                    .hoverHighlight(cornerRadius: 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(desktop.isVisible ? "关闭桌面歌词" : "开启桌面歌词")
+
             Button {
                 if let song = player.currentSong { player.toggleLike(song) }
             } label: {

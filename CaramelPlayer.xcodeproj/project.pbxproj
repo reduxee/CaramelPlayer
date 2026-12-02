@@ -25,6 +25,7 @@
 		A100000000000000000000013 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000013 /* SettingsView.swift */; };
 		A100000000000000000000014 /* SearchPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000014 /* SearchPageView.swift */; };
 		A100000000000000000000015 /* SongSorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000015 /* SongSorter.swift */; };
+		A100000000000000000000016 /* DesktopLyricsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000016 /* DesktopLyricsWindow.swift */; };
 		A100000000000000000000011 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000011 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -48,6 +49,7 @@
 		B100000000000000000000014 /* SearchPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchPageView.swift; sourceTree = "<group>"; };
 		B100000000000000000000015 /* SongSorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSorter.swift; sourceTree = "<group>"; };
 		B100000000000000000000015 /* SongSorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSorter.swift; sourceTree = "<group>"; };
+		B100000000000000000000016 /* DesktopLyricsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopLyricsWindow.swift; sourceTree = "<group>"; };
 		B100000000000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B100000000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C100000000000000000000001 /* CaramelPlayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaramelPlayer.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -150,6 +152,7 @@
 				B10000000000000000000000F /* PlayerControlsBar.swift */,
 				B100000000000000000000013 /* SettingsView.swift */,
 				B100000000000000000000014 /* SearchPageView.swift */,
+				B100000000000000000000016 /* DesktopLyricsWindow.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -252,6 +255,7 @@
 				A100000000000000000000013 /* SettingsView.swift in Sources */,
 				A100000000000000000000014 /* SearchPageView.swift in Sources */,
 				A100000000000000000000015 /* SongSorter.swift in Sources */,
+				A100000000000000000000016 /* DesktopLyricsWindow.swift in Sources */,
 				A100000000000000000000012 /* Shortcuts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -309,7 +313,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
@@ -323,7 +327,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.caramel.player";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
@@ -339,7 +343,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
@@ -352,7 +356,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.caramel.player";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";

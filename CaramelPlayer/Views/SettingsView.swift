@@ -4,28 +4,32 @@ import AppKit
 /// 设置页左侧的设置项
 enum SettingsTab: String, CaseIterable, Identifiable {
     case shortcuts
+    case desktopLyrics
     case library
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .shortcuts: return "快捷键"
-        case .library:   return "设置歌单"
+        case .shortcuts:    return "快捷键"
+        case .desktopLyrics: return "桌面歌词"
+        case .library:      return "设置歌单"
         }
     }
 
     var icon: String {
         switch self {
-        case .shortcuts: return "keyboard"
-        case .library:   return "music.note.list"
+        case .shortcuts:    return "keyboard"
+        case .desktopLyrics: return "character.textbox"
+        case .library:      return "music.note.list"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .shortcuts: return "自定义播放控制快捷键，仅在本应用窗口前台时生效"
-        case .library:   return "导入本地音乐、清空当前歌曲列表"
+        case .shortcuts:    return "自定义播放控制快捷键，仅在本应用窗口前台时生效"
+        case .desktopLyrics: return "在屏幕上悬浮显示当前歌词，可拖动、锁定，调整字号与颜色"
+        case .library:      return "导入本地音乐、清空当前歌曲列表"
         }
     }
 }
@@ -38,6 +42,7 @@ struct SettingsView: View {
 
     @ObservedObject private var store = ShortcutStore.shared
     @ObservedObject private var player = PlayerManager.shared
+    @ObservedObject private var desktop = DesktopLyricsController.shared
 
     @State private var tab: SettingsTab = .shortcuts
     @State private var hoveredTab: SettingsTab?
@@ -114,8 +119,9 @@ struct SettingsView: View {
     @ViewBuilder
     private var detail: some View {
         switch tab {
-        case .shortcuts: shortcutsPane
-        case .library:   libraryPane
+        case .shortcuts:    shortcutsPane
+        case .desktopLyrics: desktopLyricsPane
+        case .library:      libraryPane
         }
     }
 
@@ -185,7 +191,181 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 面板二：设置歌单（承接原首页顶部的两个按钮）
+    // MARK: - 面板二：桌面歌词
+
+    private var desktopLyricsPane: some View {
+        VStack(spacing: 0) {
+            paneHeader(SettingsTab.desktopLyrics.subtitle)
+            Divider().opacity(0.5)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    desktopLyricsCard
+
+                    Text("桌面歌词悬浮在所有窗口之上，直接拖动即可移动位置。鼠标移上去会出现「关闭」与「锁定」按钮；锁定后不可拖动，悬浮时只显示「解锁」。")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// 桌面歌词设置卡片（拆成单行子视图，避免超长表达式）
+    private var desktopLyricsCard: some View {
+        VStack(spacing: 0) {
+            desktopSwitchRow
+            Divider().padding(.leading, 44)
+            desktopFontSizeRow
+            Divider().padding(.leading, 44)
+            desktopColorRow
+            desktopPreviewRow
+            Divider()
+            desktopLockRow
+            Divider().padding(.leading, 44)
+            desktopPositionRow
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.primary.opacity(0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08))
+        )
+    }
+
+    private func desktopRowIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Theme.caramel)
+            .frame(width: 18)
+    }
+
+    private var desktopSwitchRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("eye")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("显示桌面歌词")
+                    .font(.system(size: 13))
+                Text("也可以点底部播放条右侧的「词」按钮快速开关")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 12)
+            Toggle("", isOn: $desktop.isVisible)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .labelsHidden()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var desktopFontSizeRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("textformat.size")
+            Text("字号")
+                .font(.system(size: 13))
+            Spacer(minLength: 12)
+            Slider(value: $desktop.fontSize, in: 18...48)
+                .frame(width: 180)
+                .tint(Theme.caramel)
+            Text("\(Int(desktop.fontSize)) pt")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(Theme.secondary)
+                .frame(width: 48, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var desktopColorRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("paintpalette")
+            Text("文字颜色")
+                .font(.system(size: 13))
+            Spacer(minLength: 12)
+            HStack(spacing: 6) {
+                ForEach(Array(DesktopLyricsController.palette.enumerated()), id: \.offset) { index, color in
+                    Button {
+                        desktop.colorIndex = index
+                    } label: {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 18, height: 18)
+                            .overlay(
+                                Circle().strokeBorder(
+                                    desktop.colorIndex == index ? Theme.caramel : Color.primary.opacity(0.15),
+                                    lineWidth: desktop.colorIndex == index ? 2 : 1
+                                )
+                            )
+                            .padding(2)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(DesktopLyricsController.paletteNames[index])
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var desktopPreviewRow: some View {
+        Text("这一句歌词的显示效果")
+            .font(.system(size: CGFloat(desktop.fontSize), weight: .semibold))
+            .foregroundStyle(desktop.textColor)
+            .shadow(color: .black.opacity(0.55), radius: 2.5, x: 0, y: 1)
+            .shadow(color: .black.opacity(0.4), radius: 0.6, x: 0, y: 0)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Color.black.opacity(0.85))
+    }
+
+    private var desktopLockRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon(desktop.isLocked ? "lock.fill" : "lock.open")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(desktop.isLocked ? "已锁定（悬浮窗不可拖动）" : "未锁定（悬浮窗可拖动）")
+                    .font(.system(size: 13))
+                Text("鼠标移到悬浮歌词上即可看到关闭 / 锁定按钮")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 12)
+            Button(desktop.isLocked ? "解锁" : "锁定") {
+                desktop.isLocked.toggle()
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var desktopPositionRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("arrow.up.left.and.arrow.down.right")
+            Text("位置")
+                .font(.system(size: 13))
+            Spacer(minLength: 12)
+            Button("恢复默认位置") {
+                desktop.resetPosition()
+            }
+            .controlSize(.small)
+            .disabled(!desktop.isVisible)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    // MARK: - 面板三：设置歌单（承接原首页顶部的两个按钮）
 
     private var libraryPane: some View {
         VStack(spacing: 0) {
