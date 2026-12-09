@@ -17,6 +17,9 @@ struct PlayerDetailView: View {
     @ObservedObject private var player = PlayerManager.shared
     @Environment(\.colorScheme) private var colorScheme
 
+    /// 播放列表面板是否展开
+    @State private var showQueue = false
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
@@ -148,6 +151,7 @@ struct PlayerDetailView: View {
                 modeButton
                 likeButton
                 addToPlaylistMenu
+                queueButton
             }
 
             Text("\(player.currentSong?.artist ?? "—") · \(player.currentSong?.album ?? "—")")
@@ -205,7 +209,7 @@ struct PlayerDetailView: View {
         }
     }
 
-    /// 播放模式切换（列表循环 → 单曲循环 → 随机），位于收藏心形左侧
+    /// 播放模式切换（顺序播放 → 随机播放 → 单曲循环），位于收藏心形左侧
     private var modeButton: some View {
         Button {
             player.cyclePlaybackMode()
@@ -264,6 +268,25 @@ struct PlayerDetailView: View {
         .fixedSize()
         .help("添加到歌单")
         .disabled(player.currentSong == nil)
+    }
+
+    /// 播放列表入口：位于「添加到歌单」右侧，只有图标，点击弹出播放列表面板
+    private var queueButton: some View {
+        Button {
+            showQueue.toggle()
+        } label: {
+            Image(systemName: "list.bullet")
+                .font(.system(size: 15))
+                .foregroundStyle(showQueue ? Theme.caramel : .secondary)
+                .frame(width: 26, height: 24)
+                .hoverHighlight(cornerRadius: 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("播放列表")
+        .popover(isPresented: $showQueue, arrowEdge: .top) {
+            PlayQueueView()
+        }
     }
 
     // MARK: - 进度条（细线样式，支持拖拽/点按跳转）

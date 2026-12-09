@@ -133,7 +133,10 @@ struct SearchPageView: View {
                         SongRow(song: song,
                                 isCurrent: player.currentSong?.id == song.id,
                                 isPlaying: player.isPlaying,
-                                section: .library)
+                                section: .library,
+                                isLiked: player.isLiked(song),
+                                playlists: player.playlists,
+                                doubleTapToPlay: false)
                             .onTapGesture {
                                 // 在「本次搜索结果」范围内播放，上下首接着结果走
                                 inputFocused = false    // 交还焦点，之后按空格才能播放/暂停

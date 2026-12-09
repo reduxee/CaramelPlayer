@@ -354,7 +354,7 @@ struct ContentView: View {
         panel.allowedContentTypes = [.audio, .folder]
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        player.importFolder(url)
+        player.addLibraryFolder(url)
     }
 }
 

@@ -5,31 +5,31 @@ import AppKit
 enum SettingsTab: String, CaseIterable, Identifiable {
     case shortcuts
     case lyrics
-    case library
+    case musicLibrary
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .shortcuts: return "快捷键"
-        case .lyrics:    return "歌词"
-        case .library:   return "设置歌单"
+        case .shortcuts:    return "快捷键"
+        case .lyrics:       return "歌词"
+        case .musicLibrary: return "音乐库"
         }
     }
 
     var icon: String {
         switch self {
-        case .shortcuts: return "keyboard"
-        case .lyrics:    return "text.quote"
-        case .library:   return "music.note.list"
+        case .shortcuts:    return "keyboard"
+        case .lyrics:       return "text.quote"
+        case .musicLibrary: return "folder"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .shortcuts: return "自定义播放控制快捷键，仅在本应用窗口前台时生效"
-        case .lyrics:    return "调整歌词面板与桌面歌词的字号、颜色等显示效果"
-        case .library:   return "导入本地音乐、清空当前歌曲列表"
+        case .shortcuts:    return "自定义播放控制快捷键，仅在本应用窗口前台时生效"
+        case .lyrics:       return "调整歌词面板与桌面歌词的字号、颜色等显示效果"
+        case .musicLibrary: return "自定义文件夹"
         }
     }
 }
@@ -37,7 +37,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 /// 页面：设置
 ///
 /// 由左侧边栏左下角的齿轮按钮进入，内容区整块切换为本页；
-/// 本页自身再分两栏：左边是设置项列表（快捷键 / 设置歌单），右边是对应面板。
+/// 本页自身再分两栏：左边是设置项列表（快捷键 / 歌词 / 音乐库），右边是对应面板。
 struct SettingsView: View {
 
     @ObservedObject private var store = ShortcutStore.shared
@@ -47,6 +47,8 @@ struct SettingsView: View {
 
     @State private var tab: SettingsTab = .shortcuts
     @State private var hoveredTab: SettingsTab?
+    /// 清空音乐库的二次确认弹窗
+    @State private var showClearLibraryConfirm = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -59,6 +61,13 @@ struct SettingsView: View {
         .background(Theme.pageBackground)
         // 离开设置页时若仍在录制，视为放弃
         .onDisappear { store.cancelRecording() }
+        // 清空音乐库：破坏性操作，必须二次确认
+        .alert("清空音乐库", isPresented: $showClearLibraryConfirm) {
+            Button("清空", role: .destructive) { player.clearLibrary() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将清空全部 \(player.songs.count) 首歌曲、播放列表与自建歌单，并停止当前播放。自定义文件夹会保留，可点「更新音乐」重新扫描回来。相当于初始化，无法撤销。")
+        }
     }
 
     // MARK: - 左：设置项列表
@@ -120,9 +129,9 @@ struct SettingsView: View {
     @ViewBuilder
     private var detail: some View {
         switch tab {
-        case .shortcuts: shortcutsPane
-        case .lyrics:    lyricsPane
-        case .library:   libraryPane
+        case .shortcuts:    shortcutsPane
+        case .lyrics:       lyricsPane
+        case .musicLibrary: musicLibraryPane
         }
     }
 
@@ -429,47 +438,19 @@ struct SettingsView: View {
         .padding(.vertical, 10)
     }
 
-    // MARK: - 面板三：设置歌单（承接原首页顶部的两个按钮）
+    // MARK: - 面板三：音乐库（自定义文件夹）
 
-    private var libraryPane: some View {
+    private var musicLibraryPane: some View {
         VStack(spacing: 0) {
-            paneHeader(SettingsTab.library.subtitle)
+            paneHeader(SettingsTab.musicLibrary.subtitle)
             Divider().opacity(0.5)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(spacing: 0) {
-                        actionRow(
-                            icon: "folder.badge.plus",
-                            title: "选择文件夹…",
-                            detail: "递归扫描所选文件夹（含子文件夹）内的 mp3 / flac / wav / m4a / aac 音频",
-                            actionTitle: "选择",
-                            actionTint: Theme.caramel,
-                            action: { presentImportPanel() }
-                        )
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionTitle("自定义文件夹")
+                    foldersCard
 
-                        Divider().padding(.leading, 44)
-
-                        actionRow(
-                            icon: "trash",
-                            title: "清空列表",
-                            detail: "当前共 \(player.songs.count) 首歌曲；清空后曲库与各歌单中的歌曲都会被移除",
-                            actionTitle: "清空",
-                            actionTint: .red,
-                            actionDisabled: player.songs.isEmpty,
-                            action: { player.clearPlaylist() }
-                        )
-                    }
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.primary.opacity(0.035))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(Color.primary.opacity(0.08))
-                    )
-
-                    Text("导入的歌曲只保存在本机播放列表中，不上传、不联网。清空后可用「选择文件夹」重新导入。")
+                    Text("可添加多个不同位置的文件夹。添加 / 移除文件夹都只登记配置，不会改动歌曲列表；只有「更新音乐」会同步列表——补入文件夹里新增的音频，移除已删除或已不在任何文件夹内的歌曲。歌曲按拼音排序展示。")
                         .font(.caption)
                         .foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -482,34 +463,137 @@ struct SettingsView: View {
         }
     }
 
-    private func actionRow(icon: String,
-                           title: String,
-                           detail: String,
-                           actionTitle: String,
-                           actionTint: Color,
-                           actionDisabled: Bool = false,
-                           action: @escaping () -> Void) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.caramel)
-                .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 13))
-                Text(detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    /// 文件夹列表 + 添加 / 清空（拆成单行子视图，避免超长表达式）
+    private var foldersCard: some View {
+        VStack(spacing: 0) {
+            if player.libraryFolders.isEmpty {
+                HStack(spacing: 12) {
+                    desktopRowIcon("folder")
+                    Text("还没有添加文件夹")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.secondary)
+                    Spacer(minLength: 12)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            } else {
+                ForEach(player.libraryFolders, id: \.path) { folder in
+                    folderRow(folder)
+                    Divider().padding(.leading, 44)
+                }
             }
 
-            Spacer(minLength: 12)
+            Divider().padding(.leading, 44)
 
-            Button(actionTitle, action: action)
-                .controlSize(.small)
-                .tint(actionTint)
-                .disabled(actionDisabled)
+            addFolderRow
+
+            Divider().padding(.leading, 44)
+
+            updateMusicRow
+
+            Divider().padding(.leading, 44)
+
+            clearLibraryRow
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.primary.opacity(0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.primary.opacity(0.08))
+        )
+    }
+
+    private func folderRow(_ folder: URL) -> some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("folder")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(folder.lastPathComponent)
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                Text(folder.path)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            Spacer(minLength: 12)
+            Button("移除") {
+                player.removeLibraryFolder(folder)
+            }
+            .controlSize(.small)
+            .tint(.red)
+            .help("只取消登记这个文件夹；其中的歌曲在点「更新音乐」后才会从列表移除")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var addFolderRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("folder.badge.plus")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("添加文件夹…")
+                    .font(.system(size: 13))
+                Text("只登记文件夹，不改动歌曲列表；添加后点「更新音乐」同步")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 12)
+            Button("添加") {
+                presentImportPanel()
+            }
+            .controlSize(.small)
+            .tint(Theme.caramel)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var updateMusicRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("arrow.triangle.2.circlepath")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("更新音乐")
+                    .font(.system(size: 13))
+                Text("唯一改动歌曲列表的入口：补入新增歌曲，移除已删除或不在文件夹内的歌曲")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 12)
+            if player.isLoadingLibrary {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Button("更新") {
+                player.updateLibrary()
+            }
+            .controlSize(.small)
+            .tint(Theme.caramel)
+            .disabled(player.isLoadingLibrary || (player.songs.isEmpty && player.libraryFolders.isEmpty))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var clearLibraryRow: some View {
+        HStack(spacing: 12) {
+            desktopRowIcon("trash")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("清空音乐库")
+                    .font(.system(size: 13))
+                Text("当前共 \(player.songs.count) 首歌曲；清空后歌曲、播放列表与自建歌单都会被移除，文件夹保留")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 12)
+            Button("清空") {
+                showClearLibraryConfirm = true
+            }
+            .controlSize(.small)
+            .tint(.red)
+            .disabled(player.songs.isEmpty)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -597,6 +681,6 @@ struct SettingsView: View {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.audio, .folder]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        player.importFolder(url)
+        player.addLibraryFolder(url)
     }
 }

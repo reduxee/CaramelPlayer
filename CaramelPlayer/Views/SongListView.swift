@@ -158,12 +158,10 @@ struct SongListView: View {
                                         isCurrent: player.currentSong?.id == song.id,
                                         isPlaying: player.isPlaying,
                                         section: section,
-                                        queue: songs)
+                                        queue: songs,
+                                        isLiked: player.isLiked(song),
+                                        playlists: player.playlists)
                                     .id(song.id)
-                                    // 双击行（任意位置）→ 在当前列表的队列内播放
-                                    .onTapGesture(count: 2) {
-                                        player.play(song, from: songs)
-                                    }
                             }
                         }
                         .padding(.vertical, 4)
@@ -287,36 +285,13 @@ struct SongListView: View {
                 .font(.title2)
                 .foregroundStyle(.primary)
             Text(section == .library
-                 ? "点击上方「选择文件夹」，导入 mp3 / flac / wav / m4a / aac 音频\n支持递归扫描子文件夹"
+                 ? "在「设置 → 音乐库」中添加文件夹，再点「更新音乐」\n同步 mp3 / flac / wav / m4a / aac 音频（支持递归扫描子文件夹）"
                  : "在歌曲列表里右键歌曲，即可添加到这个歌单")
                 .font(.callout)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.secondary)
-            if section == .library {
-                Button {
-                    presentImportPanel()
-                } label: {
-                    Label("选择音乐文件夹", systemImage: "folder.badge.plus")
-                        .padding(.horizontal, 6)
-                }
-                .controlSize(.large)
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // MARK: - 导入面板
-
-    private func presentImportPanel() {
-        let panel = NSOpenPanel()
-        panel.title = "选择音乐文件夹"
-        panel.message = "将递归扫描文件夹（含子文件夹）内的音频文件"
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.audio, .folder]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        player.importFolder(url)
     }
 }
 
@@ -324,18 +299,28 @@ struct SongListView: View {
 ///
 /// - 封面缩略图：**点击直接播放并跳转播放器页**
 /// - 歌曲名 / 歌手 / 专辑 / 时长；当前播放行高亮
-/// - 右侧心形收藏按钮；右键菜单：添加到歌单 / 从歌单移除 / 收藏
+/// - 右侧心形收藏按钮；右键菜单：添加到播放列表 / 添加到歌单 / 从歌单移除 / 收藏
+///
+/// 【右键菜单闪烁修复】行内**不观察 PlayerManager**：
+/// 播放时 `currentTime` 每 0.25s 变化一次，行内 `@ObservedObject` 会被反复重绘，
+/// 导致右键菜单不断重新弹出、鼠标移到子菜单就消失。收藏状态与歌单列表改由父视图传入，
+/// 操作直接调 `PlayerManager.shared`，行只在输入值变化时才重绘。
 struct SongRow: View {
 
     let song: Song
     let isCurrent: Bool
     let isPlaying: Bool
     let section: ListSection
-    /// 当前列表（已按首字母排序）的播放队列：点封面小三角时按这个顺序续播；
+    /// 当前列表（已按首字母排序）的播放队列：点封面小三角 / 双击时按这个顺序续播；
     /// 不传时退回该分区的默认顺序（搜索页等场景）
     var queue: [Song]? = nil
+    /// 是否已收藏（父视图传入）
+    let isLiked: Bool
+    /// 歌单列表（右键「添加到歌单」用，父视图传入）
+    let playlists: [Playlist]
+    /// 是否双击播放（搜索页是单击播放，传 false）
+    var doubleTapToPlay: Bool = true
 
-    @ObservedObject private var player = PlayerManager.shared
     @State private var isHovering = false
 
     var body: some View {
@@ -347,9 +332,9 @@ struct SongRow: View {
                 if isHovering {
                     Button {
                         if isCurrent {
-                            player.togglePlayPause()
+                            PlayerManager.shared.togglePlayPause()
                         } else {
-                            player.play(song, from: queue ?? player.songs(in: section))
+                            PlayerManager.shared.play(song, from: queue ?? PlayerManager.shared.songs(in: section))
                         }
                     } label: {
                         ZStack {
@@ -386,11 +371,11 @@ struct SongRow: View {
 
             // 收藏按钮（悬浮时更明显）
             Button {
-                player.toggleLike(song)
+                PlayerManager.shared.toggleLike(song)
             } label: {
-                Image(systemName: player.isLiked(song) ? "heart.fill" : "heart")
+                Image(systemName: isLiked ? "heart.fill" : "heart")
                     .font(.system(size: 13))
-                    .foregroundStyle(player.isLiked(song)
+                    .foregroundStyle(isLiked
                                      ? Theme.caramel
                                      : Theme.secondary.opacity(isHovering ? 0.9 : 0.4))
                     .frame(width: 24, height: 22)
@@ -398,7 +383,7 @@ struct SongRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(player.isLiked(song) ? "取消收藏" : "收藏到我喜欢的音乐")
+            .help(isLiked ? "取消收藏" : "收藏到我喜欢的音乐")
             .frame(width: 28)
 
             Text(song.duration > 0 ? Theme.formatTime(song.duration) : "--:--")
@@ -421,6 +406,10 @@ struct SongRow: View {
             withAnimation(.easeOut(duration: 0.15)) { isHovering = hovering }
         }
         .contextMenu { rowContextMenu }
+        // 双击行（任意位置）→ 在当前列表的队列内播放
+        .modifier(DoubleTapPlayModifier(enabled: doubleTapToPlay) {
+            PlayerManager.shared.play(song, from: queue ?? PlayerManager.shared.songs(in: section))
+        })
         .padding(.horizontal, 8)
     }
 
@@ -428,14 +417,18 @@ struct SongRow: View {
 
     @ViewBuilder
     private var rowContextMenu: some View {
-        Button(player.isLiked(song) ? "取消收藏" : "收藏到我喜欢的音乐") {
-            player.toggleLike(song)
+        Button(isLiked ? "取消收藏" : "收藏到我喜欢的音乐") {
+            PlayerManager.shared.toggleLike(song)
+        }
+
+        Button("添加到播放列表") {
+            PlayerManager.shared.addToQueue(song)
         }
 
         Menu("添加到歌单") {
-            ForEach(player.playlists.filter { !$0.isFavorites }) { playlist in
+            ForEach(playlists.filter { !$0.isFavorites }) { playlist in
                 Button(playlist.name) {
-                    player.add(song, to: playlist.id)
+                    PlayerManager.shared.add(song, to: playlist.id)
                 }
             }
             Divider()
@@ -447,9 +440,24 @@ struct SongRow: View {
         // 仅在歌单视图中提供移除
         if case .playlist(let id) = section {
             Divider()
-            Button("从「\(player.playlists.first(where: { $0.id == id })?.name ?? "歌单")」移除", role: .destructive) {
-                player.remove(song, from: id)
+            Button("从「\(playlists.first(where: { $0.id == id })?.name ?? "歌单")」移除", role: .destructive) {
+                PlayerManager.shared.remove(song, from: id)
             }
+        }
+    }
+}
+
+/// 双击播放修饰器（可关闭：搜索页用单击播放）
+private struct DoubleTapPlayModifier: ViewModifier {
+
+    let enabled: Bool
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.onTapGesture(count: 2, perform: action)
+        } else {
+            content
         }
     }
 }

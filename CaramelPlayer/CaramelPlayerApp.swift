@@ -52,7 +52,7 @@ struct CaramelPlayerApp: App {
                     PlayerManager.shared.previous()
                 }
 
-                Button("导入音乐文件夹…") {
+                Button("添加音乐文件夹…") {
                     NotificationCenter.default.post(name: .openImportFolderPanel, object: nil)
                 }
                 .keyboardShortcut("o", modifiers: .command)
@@ -62,7 +62,7 @@ struct CaramelPlayerApp: App {
 }
 
 extension Notification.Name {
-    /// 菜单栏「导入音乐文件夹」→ 通知 ContentView 弹出 NSOpenPanel（统一弹窗入口）
+    /// 菜单栏「添加音乐文件夹」→ 通知 ContentView 弹出 NSOpenPanel（统一弹窗入口）
     static let openImportFolderPanel = Notification.Name("caramel.openImportFolderPanel")
     /// 菜单栏「设置…」→ 通知 ContentView 把右侧内容区切到设置页
     static let openSettings = Notification.Name("caramel.openSettings")

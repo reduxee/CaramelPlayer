@@ -5,6 +5,7 @@ import Foundation
 /// 用 UserDefaults 保存：
 /// - 播放列表（Song 数组的 JSON，内含文件绝对路径）
 /// - 用户歌单（Playlist 数组：我喜欢的音乐 + 自建歌单）
+/// - 音乐库自定义文件夹 / 播放列表（队列）顺序
 /// - 当前播放索引 / 播放模式 / 音量 / 是否静音 / 上次停留的页面
 ///
 /// App 重启后由 PlayerManager 在初始化时调用 `restore()` 恢复。
@@ -14,6 +15,8 @@ enum AppSettings {
 
     private static let playlistKey = "caramel.playlist"
     private static let userPlaylistsKey = "caramel.userPlaylists"
+    private static let foldersKey = "caramel.libraryFolders"
+    private static let queueKey = "caramel.queue"
     private static let indexKey = "caramel.currentIndex"
     private static let modeKey = "caramel.playbackMode"
     private static let volumeKey = "caramel.volume"
@@ -23,6 +26,10 @@ enum AppSettings {
     struct SavedState {
         var songs: [Song]
         var playlists: [Playlist]
+        /// 音乐库中的自定义文件夹（可添加多个不同位置）
+        var folders: [URL]
+        /// 播放列表（队列）的歌曲 id 顺序
+        var queue: [UUID]
         var currentIndex: Int?
         var mode: PlaybackMode
         var volume: Double
@@ -32,8 +39,9 @@ enum AppSettings {
 
     // MARK: - 保存
 
-    static func save(songs: [Song], playlists: [Playlist], currentIndex: Int?,
-                     mode: PlaybackMode, volume: Double, isMuted: Bool, activePage: Int) {
+    static func save(songs: [Song], playlists: [Playlist], folders: [URL], queue: [UUID],
+                     currentIndex: Int?, mode: PlaybackMode, volume: Double, isMuted: Bool,
+                     activePage: Int) {
         let d = UserDefaults.standard
         if let data = try? JSONEncoder().encode(songs) {
             d.set(data, forKey: playlistKey)
@@ -41,6 +49,8 @@ enum AppSettings {
         if let data = try? JSONEncoder().encode(playlists) {
             d.set(data, forKey: userPlaylistsKey)
         }
+        d.set(folders.map { $0.path }, forKey: foldersKey)
+        d.set(queue.map { $0.uuidString }, forKey: queueKey)
         d.set(currentIndex ?? -1, forKey: indexKey)
         d.set(mode.rawValue, forKey: modeKey)
         d.set(volume, forKey: volumeKey)
@@ -56,8 +66,9 @@ enum AppSettings {
         var songs: [Song] = []
         if let data = d.data(forKey: playlistKey),
            let decoded = try? JSONDecoder().decode([Song].self, from: data) {
-            // 只保留磁盘上仍然存在的文件
-            songs = decoded.filter { FileManager.default.fileExists(atPath: $0.fileURL.path) }
+            // 直接恢复 App 里保存的列表，不逐个检查磁盘文件是否存在
+            // （文件被删除 / 外置盘未挂载时歌曲仍保留，点「更新音乐」时才同步）
+            songs = decoded
         }
         var playlists: [Playlist] = []
         if let data = d.data(forKey: userPlaylistsKey),
@@ -72,11 +83,16 @@ enum AppSettings {
         }
         let idx = d.integer(forKey: indexKey)
         let index = (idx >= 0 && idx < songs.count) ? idx : nil
-        let mode = PlaybackMode(rawValue: d.string(forKey: modeKey) ?? "") ?? .listLoop
+        let mode = PlaybackMode(rawValue: d.string(forKey: modeKey) ?? "") ?? .sequential
         let volume = d.object(forKey: volumeKey) as? Double ?? 0.8
         let isMuted = d.bool(forKey: mutedKey)
         let page = d.object(forKey: pageKey) as? Int ?? 0
-        return SavedState(songs: songs, playlists: playlists, currentIndex: index, mode: mode,
-                          volume: volume, isMuted: isMuted, activePage: page)
+        // 文件夹只保存路径（未开启沙盒）；即使暂时不可访问也保留配置，下次插入外置盘仍可用
+        let folders = (d.array(forKey: foldersKey) as? [String] ?? []).map { URL(fileURLWithPath: $0) }
+        // 播放列表（队列）：只保留仍在曲库里的歌曲 id，顺序原样恢复
+        let queue = (d.array(forKey: queueKey) as? [String] ?? []).compactMap { UUID(uuidString: $0) }
+        return SavedState(songs: songs, playlists: playlists, folders: folders, queue: queue,
+                          currentIndex: index, mode: mode, volume: volume, isMuted: isMuted,
+                          activePage: page)
     }
 }

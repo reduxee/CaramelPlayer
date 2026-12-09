@@ -140,28 +140,28 @@ enum ListSection: Hashable {
 
 // MARK: - 播放模式
 
-/// 播放模式：单曲循环 / 列表循环 / 随机播放
+/// 播放模式：顺序播放（默认）/ 随机播放 / 单曲循环
 enum PlaybackMode: String, CaseIterable, Codable, Identifiable {
-    case repeatOne   // 单曲循环
-    case listLoop    // 列表循环
-    case shuffle     // 随机播放
+    case sequential // 顺序播放：按播放列表顺序播放，播完最后一首就停
+    case shuffle    // 随机播放（洗牌）：点中的歌排队列第一，其余洗牌后接在后面，队列内顺序播放
+    case repeatOne  // 单曲循环
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .repeatOne: return "单曲循环"
-        case .listLoop:  return "列表循环"
-        case .shuffle:   return "随机播放"
+        case .sequential: return "顺序播放"
+        case .shuffle:    return "随机播放"
+        case .repeatOne:  return "单曲循环"
         }
     }
 
     /// SF Symbols 图标名，切换按钮复用
     var iconName: String {
         switch self {
-        case .repeatOne: return "repeat.1"
-        case .listLoop:  return "repeat"
-        case .shuffle:   return "shuffle"
+        case .sequential: return "list.number"
+        case .shuffle:    return "shuffle"
+        case .repeatOne:  return "repeat.1"
         }
     }
 }

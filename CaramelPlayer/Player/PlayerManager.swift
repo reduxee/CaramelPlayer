@@ -11,7 +11,7 @@ import Combine
 /// - 唯一的 AVPlayer 实例，负责 播放/暂停/上一首/下一首/Seek/音量/静音；
 /// - 曲库（全部导入歌曲）+ 歌单（我喜欢的音乐 / 用户自建歌单）；
 /// - 播放队列：跟随当前浏览的歌单/列表，上下曲在队列内流转；
-/// - 播放模式：单曲循环 / 列表循环 / 随机（对外提供 repeat / shuffle 两个开关）；
+/// - 播放模式：顺序播放（默认）/ 随机播放 / 单曲循环；
 /// - 文件夹导入与递归扫描、异步批量读取元数据；
 /// - 封面缓存（列表缩略图 + 当前大图）与「封面主色」提取（播放器页背景取色）；
 /// - 当前歌词加载（内嵌优先 → 外部 lrc 降级）与进度同步；
@@ -29,6 +29,8 @@ final class PlayerManager: ObservableObject {
     @Published private(set) var songs: [Song] = []
     /// 歌单集合（index 0 恒为内置「我喜欢的音乐」）
     @Published private(set) var playlists: [Playlist] = []
+    /// 音乐库中的自定义文件夹（可添加多个不同位置；歌曲扫描后存在 App 中，不实时读盘）
+    @Published private(set) var libraryFolders: [URL] = []
     /// 当前播放索引（相对 songs，nil = 尚未播放）
     @Published private(set) var currentIndex: Int?
     /// 是否正在播放
@@ -55,7 +57,7 @@ final class PlayerManager: ObservableObject {
         }
     }
     /// 播放模式（内部仍是三态枚举，对外拆成 repeat / shuffle 两个开关）
-    @Published var playbackMode: PlaybackMode = .listLoop {
+    @Published var playbackMode: PlaybackMode = .sequential {
         didSet { persist() }
     }
     /// 上次停留的页面（0 = 列表页，1 = 播放器页），重启恢复
@@ -169,17 +171,22 @@ final class PlayerManager: ObservableObject {
         let saved = AppSettings.restore()
         songs = saved.songs
         playlists = saved.playlists
+        libraryFolders = saved.folders
         playbackMode = saved.mode
         volume = saved.volume
         isMuted = saved.isMuted
         currentIndex = saved.currentIndex
         activePage = (0...1).contains(saved.activePage) ? saved.activePage : 0
-        queueIDs = songs.map { $0.id } // 默认队列 = 全部歌曲
+        // 恢复上次保存的播放列表（队列）；只保留仍在曲库里的歌曲，顺序原样恢复
+        let songIDs = Set(songs.map(\.id))
+        queueIDs = saved.queue.filter { songIDs.contains($0) }
 
         if let idx = saved.currentIndex {
             // 恢复当前曲目的封面 / 歌词（不开始播放）
             Task { await self.loadAttachments(for: idx) }
         }
+        // 启动就把当前歌曲注册给系统（控制中心 / 媒体按键能立刻识别本 App）
+        updateNowPlayingInfo()
         // 恢复整个列表的元数据（列表页要显示歌名/歌手/专辑/时长）
         Task { await self.loadMetadataForAll() }
     }
@@ -192,10 +199,10 @@ final class PlayerManager: ObservableObject {
 
     // MARK: - 基础播放控制
 
-    /// 播放指定索引的歌曲（相对曲库；队列重置为全部歌曲）
+    /// 播放指定索引的歌曲（相对曲库；队列按当前播放模式生成）
     func play(at index: Int) {
         guard songs.indices.contains(index) else { return }
-        queueIDs = songs.map { $0.id }
+        queueIDs = makeQueue(for: songs[index], from: songs)
         currentIndex = index
         playSong()
     }
@@ -203,9 +210,21 @@ final class PlayerManager: ObservableObject {
     /// 播放某一首歌，并把队列设为它所在的列表（列表页 / 歌单内点播用）
     func play(_ song: Song, from sectionSongs: [Song]) {
         guard let globalIndex = songs.firstIndex(where: { $0.id == song.id }) else { return }
-        queueIDs = sectionSongs.map { $0.id }
+        queueIDs = makeQueue(for: song, from: sectionSongs)
         currentIndex = globalIndex
         playSong()
+    }
+
+    /// 生成播放队列
+    ///
+    /// - 顺序 / 单曲循环：按列表原顺序；
+    /// - 随机（洗牌）：**选中的这首歌排第一**，其余歌曲用 Fisher–Yates 洗牌后接在它后面，
+    ///   之后队列内按顺序往下播，上一首 / 下一首都能正常回退，同一轮不会重复。
+    private func makeQueue(for song: Song, from list: [Song]) -> [UUID] {
+        guard playbackMode == .shuffle else { return list.map(\.id) }
+        var rest = list.filter { $0.id != song.id }
+        rest.shuffle() // Swift 标准库 shuffle() 即 Fisher–Yates 洗牌
+        return [song.id] + rest.map(\.id)
     }
 
     /// 播放 / 暂停切换
@@ -231,6 +250,8 @@ final class PlayerManager: ObservableObject {
 
     /// 上一首：播放超过 3 秒则回到本曲开头，否则切换到上一首（符合主流播放器习惯）
     func previous() {
+        // 播放列表为空时没有「上一首」可言（不能对空队列取模）
+        guard !queueIDs.isEmpty else { return }
         guard let idx = positionInQueue() else { return }
         if currentTime > 3 {
             seek(to: 0)
@@ -260,11 +281,11 @@ final class PlayerManager: ObservableObject {
         isMuted.toggle()
     }
 
-    // MARK: - 播放模式（单按钮循环切换：列表循环 → 单曲循环 → 随机播放）
+    // MARK: - 播放模式（单按钮循环切换：顺序播放 → 随机播放 → 单曲循环）
 
-    /// 循环切换播放模式：列表循环 → 单曲循环 → 随机播放 → 列表循环
+    /// 循环切换播放模式：顺序播放 → 随机播放 → 单曲循环 → 顺序播放
     func cyclePlaybackMode() {
-        let all: [PlaybackMode] = [.listLoop, .repeatOne, .shuffle]
+        let all: [PlaybackMode] = [.sequential, .shuffle, .repeatOne]
         let idx = all.firstIndex(of: playbackMode) ?? 0
         playbackMode = all[(idx + 1) % all.count]
         statusMessage = "已切换：\(playbackMode.label)"
@@ -275,6 +296,13 @@ final class PlayerManager: ObservableObject {
     /// 装载并播放当前索引指向的歌曲
     private func playSong() {
         guard let idx = currentIndex, let song = currentSong else { return }
+
+        // 播放列表为空时（例如恢复了上次播放的歌曲但队列是空的），
+        // 按当前模式用整库生成一个队列，保证上一首 / 下一首可用
+        // （洗牌模式下当前这首歌排第一，其余洗牌后接在后面）
+        if queueIDs.isEmpty {
+            queueIDs = makeQueue(for: song, from: songs)
+        }
 
         let item = AVPlayerItem(url: song.fileURL)
         player.replaceCurrentItem(with: item)
@@ -289,7 +317,7 @@ final class PlayerManager: ObservableObject {
         Task { await loadAttachments(for: idx) }
     }
 
-    /// 播放结束后的自动流转（模式：单曲循环 / 列表循环 / 随机）
+    /// 播放结束后的自动流转（模式：单曲循环 / 顺序播放 / 随机）
     private func handleTrackFinished() {
         switch playbackMode {
         case .repeatOne:
@@ -297,7 +325,7 @@ final class PlayerManager: ObservableObject {
             player.seek(to: .zero)
             player.play()
             isPlaying = true
-        case .listLoop, .shuffle:
+        case .sequential, .shuffle:
             advance(auto: true)
         }
     }
@@ -323,20 +351,33 @@ final class PlayerManager: ObservableObject {
     private func advance(auto: Bool) {
         guard !queueIDs.isEmpty else { return }
         let current = positionInQueue() ?? 0
+        let next = current + 1
 
-        let nextPosition: Int
-        if playbackMode == .shuffle, queueIDs.count > 1 {
-            // 随机但避免连续重复当前曲
-            var candidate = current
-            while candidate == current {
-                candidate = Int.random(in: 0..<queueIDs.count)
+        // 播到队列末尾
+        guard next < queueIDs.count else {
+            if playbackMode == .shuffle {
+                // 洗牌模式播完一整轮：重新洗牌开启下一轮，继续播放
+                queueIDs.shuffle()
+                playQueuePosition(0)
+                return
             }
-            nextPosition = candidate
-        } else {
-            // 列表循环：到末尾回到开头；单曲循环手动点下一首也顺延
-            nextPosition = (current + 1) % queueIDs.count
+            if auto {
+                // 顺序播放：自然播完最后一首就停止（不回到开头），回到本曲开头等待下次播放
+                player.pause()
+                player.seek(to: .zero)
+                currentTime = 0
+                isPlaying = false
+                updateActiveLyricIndex()
+                updateNowPlayingInfo()
+            } else {
+                // 手动点「下一首」：从队列开头继续
+                playQueuePosition(0)
+            }
+            return
         }
-        playQueuePosition(nextPosition)
+
+        // 队列内顺序往下播（洗牌模式下队列本身就是打乱后的序列，上一首 / 下一首都能回退）
+        playQueuePosition(next)
     }
 
     /// 解码失败自动跳过：寻找下一首可用的歌曲（避免连续损坏造成死循环）
@@ -363,6 +404,10 @@ final class PlayerManager: ObservableObject {
         playerBackground = nil
         currentLyrics = .empty
         activeLyricIndex = nil
+        // 告知系统「已停止」：控制中心不再显示本 App，媒体键交还给其它应用
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = nil
+        center.playbackState = .stopped
     }
 
     // MARK: - 元数据 / 封面 / 歌词加载
@@ -539,44 +584,20 @@ final class PlayerManager: ObservableObject {
         persist()
     }
 
-    // MARK: - 文件夹导入（递归扫描）
+    // MARK: - 音乐库文件夹（只登记，不改动歌曲列表）
 
-    /// 从文件夹导入：递归扫描所有支持的音频，异步批量读取元数据
-    func importFolder(_ url: URL) {
-        isLoadingLibrary = true
-        let existing = Set(songs.map { $0.fileURL.standardizedFileURL.path })
-
-        // 目录扫描放后台线程（目录可能很大）
-        Task { [weak self] in
-            let found = await Task.detached(priority: .userInitiated) { () -> [URL] in
-                scanAudioFiles(in: url)
-            }.value
-
-            guard let self else { return }
-
-            // 相对已导入列表去重
-            let newURLs = found.filter { !existing.contains($0.standardizedFileURL.path) }
-            guard !newURLs.isEmpty else {
-                self.isLoadingLibrary = false
-                self.statusMessage = "没有发现新的音频文件"
-                return
-            }
-
-            // 先用文件名占位入表（UI 立即有反馈），再异步补齐元数据
-            let newSongs = newURLs.map { Song(fileURL: $0) }
-            let insertAt = self.songs.count
-            self.songs.append(contentsOf: newSongs)
-            self.queueIDs = self.songs.map { $0.id }
-            self.persist()
-
-            await self.loadMetadataForAll()
-
-            self.isLoadingLibrary = false
-            if self.currentIndex == nil {
-                self.currentIndex = insertAt
-            }
-            self.statusMessage = "已导入 \(newSongs.count) 首歌曲"
+    /// 添加文件夹到音乐库：**只登记文件夹**，不扫描、不改动歌曲列表
+    ///
+    /// 歌曲列表只在点「更新音乐」时才变化（增 / 删都只走那一个入口）。
+    func addLibraryFolder(_ url: URL) {
+        let folder = url.standardizedFileURL
+        guard !libraryFolders.contains(where: { $0.standardizedFileURL.path == folder.path }) else {
+            statusMessage = "该文件夹已在音乐库中"
+            return
         }
+        libraryFolders.append(folder)
+        persist()
+        statusMessage = "已添加文件夹，点「更新音乐」同步歌曲"
     }
 
     /// 批量读取列表中所有元数据不完整的歌曲（TaskGroup 限制并发，避免瞬时大开销）
@@ -616,19 +637,140 @@ final class PlayerManager: ObservableObject {
         }
     }
 
-    /// 清空曲库（歌单记录一并清空）
-    func clearPlaylist() {
+    // MARK: - 音乐库（自定义文件夹）
+
+    /// 从音乐库移除一个文件夹：**只取消登记**，该文件夹下的歌曲仍留在列表里；
+    /// 点「更新音乐」时才会把这些歌曲从列表中移除。
+    func removeLibraryFolder(_ url: URL) {
+        let folder = url.standardizedFileURL
+        libraryFolders.removeAll { $0.standardizedFileURL.path == folder.path }
+        persist()
+        statusMessage = "已移除文件夹，点「更新音乐」后其歌曲会从列表中移除"
+    }
+
+    /// 更新音乐库（**唯一会改动歌曲列表的入口**）：重新扫描已登记的文件夹
+    ///
+    /// - 增：扫描到但列表里没有的音频；
+    /// - 删：磁盘上已删除的，或已不在任何已登记文件夹内的歌曲。
+    ///
+    /// 启动时不会自动做这件事（列表直接用 App 里保存的数据）。
+    func updateLibrary() {
+        guard !libraryFolders.isEmpty else {
+            statusMessage = "请先在音乐库中添加文件夹"
+            return
+        }
+        isLoadingLibrary = true
+        let folders = libraryFolders
+        let prefixes = folders.map { folder -> String in
+            let path = folder.standardizedFileURL.path
+            return path.hasSuffix("/") ? path : path + "/"
+        }
+
+        Task { [weak self] in
+            // 目录扫描放后台线程（目录可能很大）
+            let scanned = await Task.detached(priority: .userInitiated) { () -> [URL] in
+                folders.flatMap { scanAudioFiles(in: $0) }
+            }.value
+
+            guard let self else { return }
+
+            // ① 删：磁盘上已删除，或已不在任何已登记文件夹内的歌曲
+            let removedIDs = Set(self.songs.filter { song in
+                let path = song.fileURL.standardizedFileURL.path
+                guard FileManager.default.fileExists(atPath: path) else { return true }
+                return !prefixes.contains { path.hasPrefix($0) }
+            }.map(\.id))
+            self.removeSongs(withIDs: removedIDs)
+
+            // ② 增：扫描到但列表里没有的（不动播放列表与当前播放音乐）
+            let currentPaths = Set(self.songs.map { $0.fileURL.standardizedFileURL.path })
+            let newURLs = scanned.filter { !currentPaths.contains($0.standardizedFileURL.path) }
+            if !newURLs.isEmpty {
+                self.songs.append(contentsOf: newURLs.map { Song(fileURL: $0) })
+                self.persist()
+                await self.loadMetadataForAll()
+            } else {
+                self.persist()
+            }
+
+            self.isLoadingLibrary = false
+            if newURLs.isEmpty && removedIDs.isEmpty {
+                self.statusMessage = "音乐库已是最新"
+            } else {
+                self.statusMessage = "已更新：新增 \(newURLs.count) 首，移除 \(removedIDs.count) 首"
+            }
+        }
+    }
+
+    /// 清空音乐库 = 初始化：歌曲、播放列表（队列）、当前播放音乐、自建歌单一并清空
+    ///
+    /// **自定义文件夹会保留**（移除文件夹是单独的操作），之后点「更新音乐」即可重新扫描回来。
+    func clearLibrary() {
         stopEverything()
         songs = []
         queueIDs = []
         currentIndex = nil
         artworkCache.removeAll()
         embeddedLyricsCache.removeAll()
-        for idx in playlists.indices {
-            playlists[idx].songIDs = []
-        }
+        // 歌单回到初始状态：只保留内置的「我喜欢的音乐」
+        playlists = [Playlist(name: "我喜欢的音乐", isFavorites: true)]
         persist()
-        statusMessage = "播放列表已清空"
+        statusMessage = "音乐库已清空"
+    }
+
+    /// 批量移除歌曲，并同步清理队列 / 歌单 / 缓存 / 当前播放状态
+    private func removeSongs(withIDs removedIDs: Set<UUID>) {
+        guard !removedIDs.isEmpty else { return }
+
+        // 正在播放的歌被移除 → 先停播
+        if let current = currentSong, removedIDs.contains(current.id) {
+            stopEverything()
+            currentIndex = nil
+        }
+
+        songs.removeAll { removedIDs.contains($0.id) }
+        queueIDs.removeAll { removedIDs.contains($0) }
+        for idx in playlists.indices {
+            playlists[idx].songIDs.removeAll { removedIDs.contains($0) }
+        }
+        for id in removedIDs {
+            artworkCache[id] = nil
+            embeddedLyricsCache[id] = nil
+        }
+        // 索引越界保护（移除后列表变短）
+        if let idx = currentIndex, !songs.indices.contains(idx) {
+            currentIndex = songs.isEmpty ? nil : songs.count - 1
+        }
+    }
+
+    // MARK: - 播放队列（播放列表面板用）
+
+    /// 当前播放队列的歌曲（与歌曲列表分开展示）
+    var queueSongs: [Song] {
+        guard !queueIDs.isEmpty else { return [] }
+        let map = Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
+        return queueIDs.compactMap { map[$0] }
+    }
+
+    /// 播放队列中第 position 位的歌曲（播放列表面板点击某一行）
+    func playQueueItem(at position: Int) {
+        playQueuePosition(position)
+    }
+
+    /// 把一首歌追加到播放列表末尾（不打断当前播放）
+    func addToQueue(_ song: Song) {
+        guard songs.contains(where: { $0.id == song.id }) else { return }
+        queueIDs.append(song.id)
+        persist()
+        statusMessage = "已添加到播放列表"
+    }
+
+    /// 清空播放列表：同时停止播放并清空当前播放音乐
+    func clearQueue() {
+        queueIDs = []
+        stopEverything()
+        currentIndex = nil
+        persist()
     }
 
     // MARK: - 歌词同步
@@ -664,15 +806,20 @@ final class PlayerManager: ObservableObject {
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
         }
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = info
+        // 【关键】macOS 不会像 iOS 那样从音频会话推断播放状态，必须显式告知：
+        // 不设置 playbackState 时，本 App 不会出现在控制中心「正在播放」里，
+        // 系统也不会把媒体键（F7 / F8 / F9）路由过来
+        center.playbackState = isPlaying ? .playing : .paused
     }
 
     // MARK: - 持久化
 
     private func persist() {
-        AppSettings.save(songs: songs, playlists: playlists, currentIndex: currentIndex,
-                         mode: playbackMode, volume: volume, isMuted: isMuted,
-                         activePage: activePage)
+        AppSettings.save(songs: songs, playlists: playlists, folders: libraryFolders,
+                         queue: queueIDs, currentIndex: currentIndex, mode: playbackMode,
+                         volume: volume, isMuted: isMuted, activePage: activePage)
     }
 }
 

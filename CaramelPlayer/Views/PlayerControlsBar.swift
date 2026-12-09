@@ -12,6 +12,9 @@ struct PlayerControlsBar: View {
     @ObservedObject private var player = PlayerManager.shared
     @ObservedObject private var desktop = DesktopLyricsController.shared
 
+    /// 播放列表面板是否展开
+    @State private var showQueue = false
+
     /// 顶部 2pt 进度条使用的进度（0...1）
     private var progressFraction: Double {
         player.duration > 0 ? max(0, min(1, player.currentTime / player.duration)) : 0
@@ -147,10 +150,13 @@ struct PlayerControlsBar: View {
         .help("点击进入播放器页")
     }
 
-    // MARK: - 右侧：收藏 / 播放模式 / 音量
+    // MARK: - 右侧：音量 / 桌面歌词 / 收藏 / 播放模式 / 播放列表
 
     private var trailingControls: some View {
         HStack(spacing: 12) {
+            // 音量调整（在桌面歌词「词」按钮左侧）
+            volumeControls
+
             // 桌面歌词开关（收藏心形左侧）
             Button {
                 desktop.toggle()
@@ -189,7 +195,21 @@ struct PlayerControlsBar: View {
             .buttonStyle(.plain)
             .help(player.playbackMode.label)
 
-            volumeControls
+            // 播放列表入口：最右侧，只有图标，点击弹出播放列表面板
+            Button {
+                showQueue.toggle()
+            } label: {
+                Image(systemName: "list.bullet")
+                    .foregroundStyle(showQueue ? Theme.caramel : Theme.secondary)
+                    .frame(width: 24, height: 22)
+                    .hoverHighlight(cornerRadius: 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("播放列表")
+            .popover(isPresented: $showQueue, arrowEdge: .bottom) {
+                PlayQueueView()
+            }
         }
         .imageScale(.medium)
     }
