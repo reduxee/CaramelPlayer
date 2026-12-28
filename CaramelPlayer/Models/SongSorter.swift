@@ -62,16 +62,27 @@ enum SongSorter {
     static func sorted(_ songs: [Song]) -> [Song] {
         songs
             .map { (song: $0, entry: entry(for: $0)) }
-            .sorted { lhs, rhs in
-                if lhs.entry.group != rhs.entry.group {
-                    if lhs.entry.group == "#" { return false }
-                    if rhs.entry.group == "#" { return true }
-                    return lhs.entry.group < rhs.entry.group
-                }
-                if lhs.entry.key != rhs.entry.key { return lhs.entry.key < rhs.entry.key }
-                return lhs.entry.title.localizedStandardCompare(rhs.entry.title) == .orderedAscending
-            }
+            .sorted { isOrderedBefore($0.entry, $1.entry) }
             .map(\.song)
+    }
+
+    /// 按同样的规则排序一组名称（专辑名等非歌曲名称）
+    static func sortedNames(_ names: [String]) -> [String] {
+        names
+            .map { (name: $0, entry: makeEntry(title: $0)) }
+            .sorted { isOrderedBefore($0.entry, $1.entry) }
+            .map(\.name)
+    }
+
+    /// 排序比较：A–Z 在前、"#" 压到最后；同组按全拼/全名，最后按原名兜底保证稳定
+    private static func isOrderedBefore(_ lhs: Entry, _ rhs: Entry) -> Bool {
+        if lhs.group != rhs.group {
+            if lhs.group == "#" { return false }
+            if rhs.group == "#" { return true }
+            return lhs.group < rhs.group
+        }
+        if lhs.key != rhs.key { return lhs.key < rhs.key }
+        return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
     }
 
     /// 每个分组的第一首（右侧字母索引跳转用），返回顺序与传入的已排序数组一致

@@ -119,12 +119,16 @@ struct Playlist: Identifiable, Codable, Hashable {
 
 // MARK: - 侧边栏列表分区
 
-/// 侧边栏当前选中的歌曲列表：
-/// - library   → 歌曲列表（全部导入歌曲）
-/// - favorites → 我喜欢的音乐（内置歌单）
+/// 侧边栏当前选中的分区：
+/// - library   → 歌曲（全部导入歌曲）
+/// - albums    → 专辑（按专辑标签分组）
+/// - artists   → 艺术家（开发中）
+/// - favorites → 喜欢（内置歌单）
 /// - playlist  → 用户自建歌单
 enum ListSection: Hashable {
     case library
+    case albums
+    case artists
     case favorites
     case playlist(UUID)
 
@@ -132,6 +136,8 @@ enum ListSection: Hashable {
     var key: String {
         switch self {
         case .library:   return "library"
+        case .albums:    return "albums"
+        case .artists:   return "artists"
         case .favorites: return "favorites"
         case .playlist(let id): return "playlist:\(id.uuidString)"
         }

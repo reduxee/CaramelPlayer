@@ -45,7 +45,9 @@ struct SongListView: View {
     /// 分区标题
     private var sectionTitle: String {
         switch section {
-        case .library: return "歌曲列表"
+        case .library: return "歌曲"
+        case .albums: return "专辑"
+        case .artists: return "艺术家"
         case .favorites: return "喜欢"
         case .playlist(let id):
             return player.playlists.first(where: { $0.id == id })?.name ?? "歌单"
@@ -55,15 +57,11 @@ struct SongListView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            Divider()
-                .opacity(0.5)
-            if rawSongs.isEmpty {
-                emptyState
-            } else {
-                songTable
-            }
+            listBox
         }
-        .background(Theme.pageBackground)
+        // 整页底色与窗口一致（#F5F5F5）：顶部标题区直接融进窗口，
+        // 只有下面那张白色圆角框承载歌曲列表，更突出
+        .background(Theme.windowBackground)
         // 曲库 / 歌单 / 分区变化时重建排序结果（带缓存，不会随渲染重复计算）
         .onAppear { rebuildIndex(for: section) }
         // 注意：必须用闭包给的 newValue，不能用 self.section（此时还是旧值）
@@ -80,13 +78,12 @@ struct SongListView: View {
         }
     }
 
-    // MARK: - 顶部工具栏（白色一体化背景，右上角搜索栏）
+    // MARK: - 顶部工具栏（标题区 56pt，内容居中）
 
     private var toolbar: some View {
         HStack(spacing: 12) {
-            // 标题稍大一些；导入 / 清空等操作已移到「设置 → 设置歌单」
             Text(sectionTitle)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
 
             Spacer()
 
@@ -103,8 +100,24 @@ struct SongListView: View {
             searchEntry
         }
         .padding(.horizontal, 16)
-        // 与侧边栏 Logo 区同高：两条分隔线严格对齐
-        .frame(height: Theme.topBarHeight)
+        .frame(height: 56)
+    }
+
+    /// 歌曲列表的白色圆角框：四角圆角一致，占满标题区以下的空间
+    private var listBox: some View {
+        Group {
+            if rawSongs.isEmpty {
+                emptyState
+            } else {
+                songTable
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Theme.pageBackground)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     /// 搜索入口：视觉上与搜索框一致，但是按钮 —— 点击进入独立搜索页
@@ -166,6 +179,8 @@ struct SongListView: View {
                         }
                         .padding(.vertical, 4)
                         .padding(.bottom, 40)
+                        // 悬浮滚动条：滚动时出现、静止后淡出，不占布局宽度
+                        .overlayScrollerStyle()
                     }
 
                     // 右下角：定位到当前播放歌曲（歌曲较多时才有意义）
@@ -179,7 +194,8 @@ struct SongListView: View {
 
                 // 右侧字母索引（只有 2 个及以上分组时才显示）
                 if groups.count > 1 {
-                    letterIndexBar(groups: groups, proxy: proxy)
+                    LetterIndexBar(groups: groups.map { LetterGroup(letter: $0.letter, target: $0.firstID) },
+                                   proxy: proxy)
                 }
             }
             // 进入页面（含重启 App 后恢复）→ 直接把列表定位到当前选中的歌曲
@@ -230,31 +246,6 @@ struct SongListView: View {
         }
         .buttonStyle(.plain)
         .help("定位到正在播放的歌曲")
-    }
-
-    /// 右侧字母索引条：点击跳到该字母的第一首歌
-    private func letterIndexBar(groups: [(letter: String, firstID: UUID)],
-                                proxy: ScrollViewProxy) -> some View {
-        VStack(spacing: 1) {
-            ForEach(groups, id: \.letter) { group in
-                Button {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        proxy.scrollTo(group.firstID, anchor: .top)
-                    }
-                } label: {
-                    Text(group.letter)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.secondary)
-                        .frame(width: 15, height: 13)
-                        .hoverHighlight(cornerRadius: 4)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("跳到 \(group.letter) 开头的第一首")
-            }
-        }
-        .padding(.trailing, 3)
-        .padding(.vertical, 8)
     }
 
     private var headerRow: some View {

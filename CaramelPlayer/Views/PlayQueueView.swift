@@ -105,6 +105,8 @@ struct PlayQueueView: View {
                     }
                 }
                 .padding(.vertical, 6)
+                // 悬浮滚动条：滚动时出现、静止后淡出，不占布局宽度
+                .overlayScrollerStyle()
             }
             // 打开面板时定位到正在播放的歌曲
             .onAppear {

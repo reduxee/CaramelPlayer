@@ -20,25 +20,24 @@ enum Theme {
             : NSColor(calibratedRed: 0.96, green: 0.92, blue: 0.85, alpha: 1)
     })
 
-    /// 主页（列表页 + 顶部工具区）背景：浅色 #FFFFFF，深色对应深灰
-    static let pageBackground = Color(nsColor: NSColor(name: nil) { appearance in
+    /// 整窗底色（侧边栏与迷你播放器共用）：浅色 #F5F5F5，深色纯黑
+    static let windowBackground = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .vibrantDark]) == .darkAqua
-            ? NSColor(calibratedWhite: 0.11, alpha: 1)
-            : NSColor(calibratedWhite: 1.0, alpha: 1)
+            ? NSColor(calibratedWhite: 0.0, alpha: 1)
+            : NSColor(calibratedRed: 0xF5 / 255.0, green: 0xF5 / 255.0, blue: 0xF5 / 255.0, alpha: 1)
     })
 
-    /// 迷你播放器背景：浅色 #F6F6F6（比页面稍深一点点，用来分区），深色对应深灰
-    static let miniBarBackground = Color(nsColor: NSColor(name: nil) { appearance in
+    /// 右侧内容卡片底色（歌曲列表 / 设置页 / 搜索页）：浅色 #FFFFFF，深色灰色
+    static let pageBackground = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .vibrantDark]) == .darkAqua
-            ? NSColor(calibratedWhite: 0.20, alpha: 1)
-            : NSColor(calibratedRed: 0xF6 / 255.0, green: 0xF6 / 255.0, blue: 0xF6 / 255.0, alpha: 1)
+            ? NSColor(calibratedWhite: 0.13, alpha: 1)
+            : NSColor(calibratedWhite: 1.0, alpha: 1)
     })
 
     /// 次级文本（系统语义色，自动适配深浅模式）
     static let secondary = Color.secondary
 
-    /// 顶部条统一高度：侧边栏 Logo 区与右侧内容区工具栏共用，
-    /// 保证两条下划线（分隔线）落在同一水平线上
+    /// 顶部条统一高度：侧边栏 Logo 区与右侧内容区工具栏共用
     static let topBarHeight: CGFloat = 74
 
     /// 隐藏标题栏后，左上角红绿灯按钮占用的高度（侧边栏顶部留白）
@@ -84,9 +83,9 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // 整窗底色：让隐藏标题栏后的顶部区域（红绿灯所在的一条）也保持纯白 / 深色，
-            // 而不是透出窗口默认的浅灰
-            Theme.pageBackground
+            // 整窗底色：侧边栏与迷你播放器共用（浅色 #F5F5F5 / 深色纯黑），
+            // 右侧内容是一张白色圆角卡片，靠颜色与圆角区分区域，不再使用分隔线
+            Theme.windowBackground
                 .ignoresSafeArea()
 
             // ---------- 列表模式主界面 ----------
@@ -96,14 +95,12 @@ struct ContentView: View {
                 HStack(spacing: 0) {
                     sidebar
                         .frame(width: 210)
-                    Divider()
-                    detailPage
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    detailCard
                 }
                 .ignoresSafeArea(edges: .top)
 
                 // 迷你控制条常驻（播放器页会整块盖住它）：
-                // 若跟随 activePage 插入/移除，列表可用高度会变化 74pt，
+                // 若跟随 activePage 插入/移除，列表可用高度会变化，
                 // 展开播放器时列表会「跳一下」，同时多出一棵子树的动画开销
                 PlayerControlsBar()
             }
@@ -168,18 +165,21 @@ struct ContentView: View {
             .padding(.horizontal, 14)
             .frame(height: Theme.topBarHeight - Theme.trafficLightInset)
 
-            Divider().padding(.horizontal, 10)
-
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 3) {
+                    // 主分区：歌曲 / 专辑 / 艺术家 / 喜欢
+                    sidebarRow(title: "歌曲", icon: "music.note.list",
+                               target: .library)
+                    sidebarRow(title: "专辑", icon: "square.stack",
+                               target: .albums)
+                    sidebarRow(title: "艺术家", icon: "person.wave.2",
+                               target: .artists)
                     sidebarRow(title: "喜欢", icon: "heart.fill",
                                target: .favorites)
-                    sidebarRow(title: "歌曲列表", icon: "music.note.list",
-                               target: .library)
 
                     // 歌单分组头 + 新建按钮
                     HStack {
-                        Text("创建的歌单")
+                        Text("歌单")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.secondary)
                         Spacer()
@@ -218,23 +218,15 @@ struct ContentView: View {
 
             Spacer(minLength: 0)
 
-            Divider().padding(.horizontal, 10)
-
-            // 底部：左下角设置（齿轮）按钮 + 居中的歌曲数量
-            ZStack {
-                Text("\(player.songs.count) 首歌曲")
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondary.opacity(0.65))   // 比菜单文字更淡一点
-
-                HStack(spacing: 0) {
-                    settingsButton
-                    Spacer(minLength: 0)
-                }
+            // 底部：左下角设置（齿轮）按钮
+            HStack(spacing: 0) {
+                settingsButton
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        // 侧边栏与迷你播放器共用整窗底色（#F5F5F5），不再单独铺色、不再画分隔线
     }
 
     /// 左下角设置按钮：只有齿轮图标，点击切换右侧为设置页
@@ -297,7 +289,20 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - 右侧内容页
+    // MARK: - 右侧内容卡片
+
+    /// 右侧内容容器：底色与整窗一致（和侧边栏 / 迷你播放器连成一体），
+    /// 白色圆角内容框由各页面自己绘制（歌曲列表是一张四角圆角的白色框）
+    private var detailCard: some View {
+        detailPage
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Theme.windowBackground)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(8)
+    }
 
     @ViewBuilder
     private var detailPage: some View {
@@ -308,11 +313,20 @@ struct ContentView: View {
             SearchPageView(onBack: { showSearch = false })
                 .transition(.opacity)
         } else {
-            SongListView(section: section, onSearch: {
-                showSettings = false
-                showSearch = true
-            })
-            .transition(.opacity)
+            switch section {
+            case .albums:
+                AlbumListView()
+                    .transition(.opacity)
+            case .artists:
+                ArtistListView()
+                    .transition(.opacity)
+            case .library, .favorites, .playlist:
+                SongListView(section: section, onSearch: {
+                    showSettings = false
+                    showSearch = true
+                })
+                .transition(.opacity)
+            }
         }
     }
 
@@ -386,6 +400,96 @@ extension View {
     /// 悬停高亮（半透明白色底）
     func hoverHighlight(cornerRadius: CGFloat = 7, enabled: Bool = true) -> some View {
         modifier(HoverHighlightModifier(cornerRadius: cornerRadius, enabled: enabled))
+    }
+}
+
+// MARK: - 悬浮滚动条
+
+/// 探测视图：只用来找 NSScrollView，**不接收任何鼠标事件**
+///
+/// 它是内容的 background，会铺满整个内容区；如果让它参与命中测试，
+/// 滚动条所在的那条空白区域（专辑 / 艺术家网格右侧的内边距）会被它吃掉，
+/// 滚动条就抓不住了。
+private final class PassthroughProbeView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// 让所在的 NSScrollView 使用悬浮滚动条：滚动时出现、静止后自动淡出、不占布局宽度
+///
+/// SwiftUI 的 ScrollView 底层就是 NSScrollView，而系统默认在接鼠标时会显示常驻的宽灰条。
+/// 这里用一个探测视图向上找到 NSScrollView，把它的 `scrollerStyle` 设为 `.overlay`。
+/// 用法：挂在 ScrollView **内部**内容的 background 上（这样才能沿父视图链找到滚动视图）。
+struct OverlayScrollerStyle: NSViewRepresentable {
+
+    func makeNSView(context: Context) -> NSView {
+        let view = PassthroughProbeView(frame: .zero)
+        DispatchQueue.main.async { apply(from: view) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { apply(from: nsView) }
+    }
+
+    private func apply(from view: NSView) {
+        var current: NSView? = view
+        while let candidate = current {
+            if let scrollView = candidate as? NSScrollView {
+                // 只在样式不同的时候才设置：重复赋值会让 AppKit 重建滚动条，
+                // 正在进行的拖拽会被打断
+                if scrollView.scrollerStyle != .overlay {
+                    scrollView.scrollerStyle = .overlay
+                }
+                return
+            }
+            current = candidate.superview
+        }
+    }
+}
+
+extension View {
+    /// 悬浮滚动条样式（需挂在 ScrollView 内部内容的 background 上）
+    func overlayScrollerStyle() -> some View {
+        background(OverlayScrollerStyle())
+    }
+}
+
+// MARK: - 字母索引条
+
+/// 一个字母分组：字母 + 该字母第一项的 id（歌曲列表 / 专辑列表 / 艺术家列表共用）
+struct LetterGroup<ID: Hashable>: Identifiable {
+    let letter: String
+    let target: ID
+    var id: String { letter }
+}
+
+/// 右侧字母索引条：点击跳到该字母的第一项
+struct LetterIndexBar<ID: Hashable>: View {
+
+    let groups: [LetterGroup<ID>]
+    let proxy: ScrollViewProxy
+
+    var body: some View {
+        VStack(spacing: 1) {
+            ForEach(groups) { group in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        proxy.scrollTo(group.target, anchor: .top)
+                    }
+                } label: {
+                    Text(group.letter)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.secondary)
+                        .frame(width: 15, height: 13)
+                        .hoverHighlight(cornerRadius: 4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("跳到 \(group.letter) 开头的第一项")
+            }
+        }
+        .padding(.trailing, 3)
+        .padding(.vertical, 8)
     }
 }
 

@@ -28,6 +28,9 @@
 		A100000000000000000000016 /* DesktopLyricsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000016 /* DesktopLyricsWindow.swift */; };
 		A100000000000000000000017 /* LyricsPanelSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000017 /* LyricsPanelSettings.swift */; };
 		A100000000000000000000018 /* PlayQueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000018 /* PlayQueueView.swift */; };
+		A100000000000000000000020 /* AppearanceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000020 /* AppearanceSettings.swift */; };
+		A100000000000000000000021 /* Album.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000021 /* Album.swift */; };
+		A100000000000000000000022 /* AlbumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000022 /* AlbumView.swift */; };
 		A100000000000000000000011 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000011 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -41,6 +44,9 @@
 		B100000000000000000000007 /* SongMetadataReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongMetadataReader.swift; sourceTree = "<group>"; };
 		B100000000000000000000008 /* FlacMetadataParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlacMetadataParser.swift; sourceTree = "<group>"; };
 		B100000000000000000000009 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		B100000000000000000000020 /* AppearanceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceSettings.swift; sourceTree = "<group>"; };
+		B100000000000000000000021 /* Album.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Album.swift; sourceTree = "<group>"; };
+		B100000000000000000000022 /* AlbumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumView.swift; sourceTree = "<group>"; };
 		B10000000000000000000000A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		B10000000000000000000000B /* SongListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListView.swift; sourceTree = "<group>"; };
 		B10000000000000000000001C /* PlayerDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerDetailView.swift; sourceTree = "<group>"; };
@@ -106,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				B100000000000000000000002 /* Song.swift */,
+				B100000000000000000000021 /* Album.swift */,
 				B100000000000000000000015 /* SongSorter.swift */,
 			);
 			path = Models;
@@ -143,6 +150,7 @@
 			isa = PBXGroup;
 			children = (
 				B100000000000000000000009 /* AppSettings.swift */,
+				B100000000000000000000020 /* AppearanceSettings.swift */,
 			);
 			path = Persistence;
 			sourceTree = "<group>";
@@ -159,6 +167,7 @@
 				B100000000000000000000014 /* SearchPageView.swift */,
 				B100000000000000000000016 /* DesktopLyricsWindow.swift */,
 				B100000000000000000000018 /* PlayQueueView.swift */,
+				B100000000000000000000022 /* AlbumView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -253,6 +262,9 @@
 				A100000000000000000000007 /* SongMetadataReader.swift in Sources */,
 				A100000000000000000000008 /* FlacMetadataParser.swift in Sources */,
 				A100000000000000000000009 /* AppSettings.swift in Sources */,
+				A100000000000000000000020 /* AppearanceSettings.swift in Sources */,
+				A100000000000000000000021 /* Album.swift in Sources */,
+				A100000000000000000000022 /* AlbumView.swift in Sources */,
 				A10000000000000000000000A /* ContentView.swift in Sources */,
 				A10000000000000000000000B /* SongListView.swift in Sources */,
 				A10000000000000000000001C /* PlayerDetailView.swift in Sources */,
@@ -321,7 +333,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
@@ -335,7 +347,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 2.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.caramel.player";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";
@@ -351,7 +363,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
@@ -364,7 +376,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 2.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.caramel.player";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE = "";

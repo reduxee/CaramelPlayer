@@ -67,12 +67,8 @@ struct LyricsView: View {
             // 歌词跟随播放进度：当前行变化 → 平滑滚动让它居中
             // 用 spring 而不是 easeInOut：弹簧动画可中断续接，连续换行时位移不会
             // 每次都「静止→加速→减速→静止」，手感连续得多（easeInOut 会显得一顿一顿）
-            .onChange(of: player.activeLyricIndex) { index in
-                guard let index, index < player.currentLyrics.lines.count else { return }
-                let id = player.currentLyrics.lines[index].id
-                withAnimation(.spring(response: 0.45, dampingFraction: 1.0)) {
-                    proxy.scrollTo(id, anchor: .center)
-                }
+            .onChange(of: player.activeLyricIndex) { _ in
+                scrollToActiveLine(proxy, animated: true)
             }
             // 换歌后歌词列表重建：回到顶部（无动画，避免二次闪动）
             .onChange(of: player.currentSong?.id) { _ in
@@ -80,6 +76,29 @@ struct LyricsView: View {
                     proxy.scrollTo(first.id, anchor: .top)
                 }
             }
+            // 【初始定位】打开播放器页时高亮行并没有「变化」，不会触发上面的 onChange，
+            // 列表会停在最上面、要等下一句才滚过来。这里进入页面就直接定位到当前演唱行（无动画）
+            .onAppear {
+                scrollToActiveLine(proxy, animated: false)
+                // 首帧布局可能还没完成，稍后再补一次（无动画，避免看到跳动）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    scrollToActiveLine(proxy, animated: false)
+                }
+            }
+        }
+    }
+
+    /// 把歌词列表滚动到当前演唱行并居中（找不到当前行时什么也不做）
+    private func scrollToActiveLine(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard let index = player.activeLyricIndex,
+              index < player.currentLyrics.lines.count else { return }
+        let id = player.currentLyrics.lines[index].id
+        if animated {
+            withAnimation(.spring(response: 0.45, dampingFraction: 1.0)) {
+                proxy.scrollTo(id, anchor: .center)
+            }
+        } else {
+            proxy.scrollTo(id, anchor: .center)
         }
     }
 

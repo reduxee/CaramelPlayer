@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// 焦糖音乐 App 入口
 ///
@@ -9,6 +10,12 @@ import SwiftUI
 struct CaramelPlayerApp: App {
 
     init() {
+        // 滚动条统一用悬浮样式：滚动时出现、静止后自动淡出，不占布局宽度
+        // （系统默认在接鼠标时是常显的宽灰条，和现在的无横线风格不搭）
+        // ① App 自己的偏好域里声明「滚动时才显示」；② 具体滚动视图再由 OverlayScrollerStyle 兜底
+        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+        // 外观：启动即套用上次保存的 浅色 / 深色 / 跟随系统
+        AppearanceSettings.shared.apply()
         // 接入 macOS 原生媒体按键（F8 播放/暂停、F9/F7 上下曲等）
         MediaKeysManager.shared.activate()
         // 挂载应用内快捷键（空格播放/暂停、⌘←/⌘→ 切歌…，可在设置页自定义）

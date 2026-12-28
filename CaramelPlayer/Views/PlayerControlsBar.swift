@@ -4,9 +4,9 @@ import AppKit
 /// 底部迷你播放器（仅歌曲列表页显示；播放器页自带完整控件时自动隐藏）
 ///
 /// 布局（左右分区 + 居中传输控件）：
-/// 左：当前曲目封面 + 信息（点击进入播放器页）｜中：上一首 / 播放 / 下一首（水平居中）｜右：收藏 + 模式 + 音量
-/// - 背景 #EEEEEE（深色模式自动适配深灰）
-/// - 取消常规进度条（拖拽跳转去播放器页），只保留上沿 2pt 歌曲进度条（兼作分隔线）
+/// 左：当前曲目封面 + 信息（点击进入播放器页）｜中：上一首 / 播放 / 下一首（水平居中）
+/// 右：音量 + 桌面歌词 + 收藏 + 模式 + 播放列表
+/// - 背景与侧边栏同为整窗底色（浅色 #F5F5F5 / 深色纯黑），不画任何分隔线
 struct PlayerControlsBar: View {
 
     @ObservedObject private var player = PlayerManager.shared
@@ -14,11 +14,6 @@ struct PlayerControlsBar: View {
 
     /// 播放列表面板是否展开
     @State private var showQueue = false
-
-    /// 顶部 2pt 进度条使用的进度（0...1）
-    private var progressFraction: Double {
-        player.duration > 0 ? max(0, min(1, player.currentTime / player.duration)) : 0
-    }
 
     var body: some View {
         ZStack {
@@ -33,25 +28,9 @@ struct PlayerControlsBar: View {
             transportControls
         }
         .padding(.horizontal, 16)
-        .frame(height: 74)
-        .background(Theme.miniBarBackground)
-        // 上沿：2pt 歌曲进度条（浅轨道 + 焦糖填充），兼作与主页的分隔
-        .overlay(alignment: .top) { topProgress }
+        .frame(height: 60)
+        .background(Theme.windowBackground)
         .animation(.easeInOut(duration: 0.2), value: player.isPlaying)
-    }
-
-    /// 上沿 2pt 进度条（唯一的进度展示，替代原来的滑块）
-    private var topProgress: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(Color.primary.opacity(0.08))
-                Rectangle()
-                    .fill(Theme.caramel)
-                    .frame(width: max(0, min(geo.size.width, geo.size.width * progressFraction)))
-            }
-        }
-        .frame(height: 2)
     }
 
     // MARK: - 中间：播放 / 切歌（水平居中）
@@ -108,6 +87,12 @@ struct PlayerControlsBar: View {
 
     // MARK: - 左侧：当前曲目信息（点击进入播放器页）
 
+    /// 迷你条第二行文字：有歌时显示「歌手 · 专辑」，没有歌时显示占位文案
+    private var subtitleText: String {
+        guard let song = player.currentSong else { return "本地播放器" }
+        return "\(song.artist) · \(song.album)"
+    }
+
     private var isCurrentLiked: Bool {
         player.currentSong.map { player.isLiked($0) } ?? false
     }
@@ -136,7 +121,8 @@ struct PlayerControlsBar: View {
                 Text(player.currentSong?.title ?? "焦糖音乐")
                     .font(.callout)
                     .lineLimit(1)
-                Text(player.currentSong?.artist ?? "本地播放器")
+                // 第二行：歌手 · 专辑（与完整播放器页的信息格式一致）
+                Text(subtitleText)
                     .font(.caption)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)

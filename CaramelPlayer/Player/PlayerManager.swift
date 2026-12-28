@@ -60,6 +60,13 @@ final class PlayerManager: ObservableObject {
     @Published var playbackMode: PlaybackMode = .sequential {
         didSet { persist() }
     }
+    /// 只对**当前队列**生效的临时播放模式（「播放全部 / 随机播放」按钮用）
+    /// nil = 沿用全局 `playbackMode`；换队列、播完一轮或用户手动切模式后失效
+    @Published private(set) var queueModeOverride: PlaybackMode?
+    /// 实际生效的播放模式
+    private var effectiveMode: PlaybackMode { queueModeOverride ?? playbackMode }
+    /// 音轨号缓存版本号：专辑详情页按需读取音轨号后 +1，驱动重新排序
+    @Published private(set) var trackNumberRevision = 0
     /// 上次停留的页面（0 = 列表页，1 = 播放器页），重启恢复
     @Published var activePage: Int = 0 {
         didSet { persist() }
@@ -202,15 +209,21 @@ final class PlayerManager: ObservableObject {
     /// 播放指定索引的歌曲（相对曲库；队列按当前播放模式生成）
     func play(at index: Int) {
         guard songs.indices.contains(index) else { return }
-        queueIDs = makeQueue(for: songs[index], from: songs)
+        queueModeOverride = nil
+        queueIDs = makeQueue(for: songs[index], from: songs, shuffle: playbackMode == .shuffle)
         currentIndex = index
         playSong()
     }
 
     /// 播放某一首歌，并把队列设为它所在的列表（列表页 / 歌单内点播用）
-    func play(_ song: Song, from sectionSongs: [Song]) {
+    ///
+    /// - Parameter mode: 只对**本次队列**生效的播放模式（「播放全部 / 随机播放」按钮用），
+    ///   传 nil 表示沿用全局 `playbackMode`；传值不会改掉用户原本选的全局模式
+    func play(_ song: Song, from sectionSongs: [Song], mode: PlaybackMode? = nil) {
         guard let globalIndex = songs.firstIndex(where: { $0.id == song.id }) else { return }
-        queueIDs = makeQueue(for: song, from: sectionSongs)
+        let effective = mode ?? playbackMode
+        queueModeOverride = mode
+        queueIDs = makeQueue(for: song, from: sectionSongs, shuffle: effective == .shuffle)
         currentIndex = globalIndex
         playSong()
     }
@@ -220,8 +233,8 @@ final class PlayerManager: ObservableObject {
     /// - 顺序 / 单曲循环：按列表原顺序；
     /// - 随机（洗牌）：**选中的这首歌排第一**，其余歌曲用 Fisher–Yates 洗牌后接在它后面，
     ///   之后队列内按顺序往下播，上一首 / 下一首都能正常回退，同一轮不会重复。
-    private func makeQueue(for song: Song, from list: [Song]) -> [UUID] {
-        guard playbackMode == .shuffle else { return list.map(\.id) }
+    private func makeQueue(for song: Song, from list: [Song], shuffle: Bool) -> [UUID] {
+        guard shuffle else { return list.map(\.id) }
         var rest = list.filter { $0.id != song.id }
         rest.shuffle() // Swift 标准库 shuffle() 即 Fisher–Yates 洗牌
         return [song.id] + rest.map(\.id)
@@ -288,6 +301,8 @@ final class PlayerManager: ObservableObject {
         let all: [PlaybackMode] = [.sequential, .shuffle, .repeatOne]
         let idx = all.firstIndex(of: playbackMode) ?? 0
         playbackMode = all[(idx + 1) % all.count]
+        // 用户手动选了模式 → 取消「播放全部 / 随机播放」留下的临时模式
+        queueModeOverride = nil
         statusMessage = "已切换：\(playbackMode.label)"
     }
 
@@ -301,7 +316,7 @@ final class PlayerManager: ObservableObject {
         // 按当前模式用整库生成一个队列，保证上一首 / 下一首可用
         // （洗牌模式下当前这首歌排第一，其余洗牌后接在后面）
         if queueIDs.isEmpty {
-            queueIDs = makeQueue(for: song, from: songs)
+            queueIDs = makeQueue(for: song, from: songs, shuffle: effectiveMode == .shuffle)
         }
 
         let item = AVPlayerItem(url: song.fileURL)
@@ -319,7 +334,7 @@ final class PlayerManager: ObservableObject {
 
     /// 播放结束后的自动流转（模式：单曲循环 / 顺序播放 / 随机）
     private func handleTrackFinished() {
-        switch playbackMode {
+        switch effectiveMode {
         case .repeatOne:
             // 单曲循环：回到本曲开头继续播（不切歌）
             player.seek(to: .zero)
@@ -355,7 +370,7 @@ final class PlayerManager: ObservableObject {
 
         // 播到队列末尾
         guard next < queueIDs.count else {
-            if playbackMode == .shuffle {
+            if effectiveMode == .shuffle {
                 // 洗牌模式播完一整轮：重新洗牌开启下一轮，继续播放
                 queueIDs.shuffle()
                 playQueuePosition(0)
@@ -367,6 +382,8 @@ final class PlayerManager: ObservableObject {
                 player.seek(to: .zero)
                 currentTime = 0
                 isPlaying = false
+                // 这一轮播完了：临时模式（播放全部 / 随机播放）失效，回到用户原本选的全局模式
+                queueModeOverride = nil
                 updateActiveLyricIndex()
                 updateNowPlayingInfo()
             } else {
@@ -518,11 +535,14 @@ final class PlayerManager: ObservableObject {
 
     // MARK: - 歌单操作
 
-    /// 指定分区的歌曲列表（侧边栏选择：曲库 / 我喜欢的音乐 / 某歌单）
+    /// 指定分区的歌曲列表（侧边栏选择：歌曲 / 喜欢 / 某歌单）
+    /// 专辑与艺术家分区有各自的页面，不走这里
     func songs(in section: ListSection) -> [Song] {
         switch section {
         case .library:
             return songs
+        case .albums, .artists:
+            return []
         case .favorites:
             guard let fav = playlists.first(where: { $0.isFavorites }) else { return [] }
             return fav.songIDs.compactMap { id in songs.first { $0.id == id } }
@@ -765,9 +785,65 @@ final class PlayerManager: ObservableObject {
         statusMessage = "已添加到播放列表"
     }
 
+    /// 把多首歌（整张专辑 / 整个艺术家）追加到播放列表末尾
+    func addToQueue(_ songs: [Song]) {
+        let ids = songs.map(\.id).filter { id in self.songs.contains { $0.id == id } }
+        guard !ids.isEmpty else { return }
+        queueIDs.append(contentsOf: ids)
+        persist()
+        statusMessage = "已添加 \(ids.count) 首到播放列表"
+    }
+
+    /// 批量收藏：把这些歌曲都加入「我喜欢的音乐」（已在里面的跳过）
+    func like(_ songs: [Song]) {
+        guard let favIndex = playlists.firstIndex(where: { $0.isFavorites }) else { return }
+        var added = 0
+        for song in songs where !playlists[favIndex].songIDs.contains(song.id) {
+            playlists[favIndex].songIDs.append(song.id)
+            added += 1
+        }
+        guard added > 0 else {
+            statusMessage = "这些歌曲都已在「喜欢」里"
+            return
+        }
+        persist()
+        statusMessage = "已收藏 \(added) 首"
+    }
+
+    // MARK: - 音轨号（专辑详情页按需读取，不持久化）
+
+    /// 音轨号缓存（key = Song.id）
+    private var trackNumberCache: [UUID: Int] = [:]
+
+    /// 已读到的音轨号（没有 / 读不到都返回 nil）
+    func trackNumber(for song: Song) -> Int? {
+        guard let number = trackNumberCache[song.id], number > 0 else { return nil }
+        return number
+    }
+
+    /// 读取这些歌曲的音轨号（已缓存的跳过）；全部读完（或确认没有）后通知界面重新排序
+    func loadTrackNumbers(for songs: [Song]) async {
+        let pending = songs.filter { trackNumberCache[$0.id] == nil }
+        guard !pending.isEmpty else { return }
+
+        await withTaskGroup(of: (UUID, Int?).self) { group in
+            for song in pending {
+                group.addTask {
+                    (song.id, await SongMetadataReader.readTrackNumber(from: song.fileURL))
+                }
+            }
+            for await (id, number) in group {
+                // nil 也记一个 0，避免下次重复读同一个文件
+                trackNumberCache[id] = number ?? 0
+            }
+        }
+        trackNumberRevision += 1
+    }
+
     /// 清空播放列表：同时停止播放并清空当前播放音乐
     func clearQueue() {
         queueIDs = []
+        queueModeOverride = nil
         stopEverything()
         currentIndex = nil
         persist()

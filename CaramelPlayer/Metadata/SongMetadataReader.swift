@@ -121,6 +121,109 @@ enum SongMetadataReader {
         return nil
     }
 
+    // MARK: - 年份（专辑详情页按需读取）
+
+    /// 只读取发行年份（不加载封面 / 歌词，专辑详情页按需调用）
+    ///
+    /// 常见存放位置：
+    /// - ID3（mp3）：TYER（v2.3）/ TDRC（v2.4）/ TDOR（原发行日期）
+    /// - iTunes（m4a）：©day
+    /// - FLAC：DATE / YEAR / ORIGINALDATE
+    static func readYear(from url: URL) async -> Int? {
+        // FLAC：走手动解析
+        if url.pathExtension.lowercased() == "flac" {
+            guard let info = try? FlacMetadataParser.parse(url: url) else { return nil }
+            return year(from: firstNonEmpty(info.tags["DATE"],
+                                            info.tags["YEAR"],
+                                            info.tags["ORIGINALDATE"]))
+        }
+
+        let asset = AVAsset(url: url)
+        var metadata: [AVMetadataItem] = []
+        if let items = try? await asset.load(.commonMetadata) { metadata.append(contentsOf: items) }
+        if let items = try? await asset.load(.metadata) { metadata.append(contentsOf: items) }
+
+        // ① 通用标识符（AVF 已抹平容器差异）
+        if let first = AVMetadataItem.metadataItems(from: metadata,
+                                                   filteredByIdentifier: .commonIdentifierCreationDate).first,
+           let value = try? await first.load(.stringValue),
+           let parsed = year(from: value) {
+            return parsed
+        }
+
+        // ② 按 KeySpace + Key 精确匹配
+        let candidates: [(keySpace: AVMetadataKeySpace, key: String)] = [
+            (AVMetadataKeySpace.id3, "TYER"),
+            (AVMetadataKeySpace.id3, "TDRC"),
+            (AVMetadataKeySpace.id3, "TDOR"),
+            (AVMetadataKeySpace.iTunes, "\u{00A9}day")
+        ]
+        for (space, key) in candidates {
+            for item in metadata {
+                guard let itemKey = item.key as? String,
+                      itemKey.caseInsensitiveCompare(key) == .orderedSame,
+                      item.keySpace?.rawValue == space.rawValue,
+                      let value = try? await item.load(.stringValue),
+                      let parsed = year(from: value) else { continue }
+                return parsed
+            }
+        }
+        return nil
+    }
+
+    /// 从 "2020" / "2020-05-01" / "2020/05/01" 之类的字符串里取出 4 位年份
+    private static func year(from string: String?) -> Int? {
+        guard let string else { return nil }
+        let head = string.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4)
+        guard head.count == 4, let value = Int(head), (1900...2100).contains(value) else { return nil }
+        return value
+    }
+
+    // MARK: - 音轨号（专辑详情页按需读取）
+
+    /// 只读取音轨号（专辑详情页按需调用，不加载封面 / 歌词）
+    ///
+    /// 常见存放位置：ID3 `TRCK`（如 "3/12"）、iTunes `trkn`（可能是 "3/12" 也可能是二进制）、FLAC `TRACKNUMBER`
+    static func readTrackNumber(from url: URL) async -> Int? {
+        if url.pathExtension.lowercased() == "flac" {
+            guard let info = try? FlacMetadataParser.parse(url: url) else { return nil }
+            return leadingInt(firstNonEmpty(info.tags["TRACKNUMBER"], info.tags["TRACK"]))
+        }
+
+        let asset = AVAsset(url: url)
+        var metadata: [AVMetadataItem] = []
+        if let items = try? await asset.load(.commonMetadata) { metadata.append(contentsOf: items) }
+        if let items = try? await asset.load(.metadata) { metadata.append(contentsOf: items) }
+
+        let candidates: [(keySpace: AVMetadataKeySpace, key: String)] = [
+            (AVMetadataKeySpace.id3, "TRCK"),
+            (AVMetadataKeySpace.iTunes, "trkn")
+        ]
+        for (space, key) in candidates {
+            for item in metadata {
+                guard let itemKey = item.key as? String,
+                      itemKey.caseInsensitiveCompare(key) == .orderedSame,
+                      item.keySpace?.rawValue == space.rawValue else { continue }
+                // ① 文本形式："3" 或 "3/12"
+                if let value = try? await item.load(.stringValue), let n = leadingInt(value) { return n }
+                // ② iTunes trkn 的二进制形式：[0,0, 音轨号高字节, 音轨号低字节, 总数高, 总数低, ...]
+                if let data = try? await item.load(.dataValue), data.count >= 4 {
+                    let bytes = [UInt8](data)
+                    let n = Int(bytes[2]) << 8 | Int(bytes[3])
+                    if n > 0 { return n }
+                }
+            }
+        }
+        return nil
+    }
+
+    /// 取字符串开头的连续数字（"3/12" → 3）
+    private static func leadingInt(_ string: String?) -> Int? {
+        guard let string else { return nil }
+        let digits = string.trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0.isNumber }
+        return digits.isEmpty ? nil : Int(digits)
+    }
+
     // MARK: - 小工具
 
     private static func stringValue(from items: [AVMetadataItem],

@@ -34,7 +34,6 @@ struct SearchPageView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().opacity(0.5)
             content
         }
         .background(Theme.pageBackground)
@@ -75,6 +74,8 @@ struct SearchPageView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: Theme.topBarHeight)
+        // 顶部区域与整窗底色一致（#F5F5F5），和侧边栏连成一体
+        .background(Theme.windowBackground)
     }
 
     private var searchField: some View {

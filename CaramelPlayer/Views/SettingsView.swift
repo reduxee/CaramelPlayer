@@ -3,6 +3,7 @@ import AppKit
 
 /// 设置页左侧的设置项
 enum SettingsTab: String, CaseIterable, Identifiable {
+    case appearance
     case shortcuts
     case lyrics
     case musicLibrary
@@ -11,6 +12,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .appearance:   return "外观"
         case .shortcuts:    return "快捷键"
         case .lyrics:       return "歌词"
         case .musicLibrary: return "音乐库"
@@ -19,6 +21,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .appearance:   return "paintbrush"
         case .shortcuts:    return "keyboard"
         case .lyrics:       return "text.quote"
         case .musicLibrary: return "folder"
@@ -27,6 +30,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
+        case .appearance:   return "切换浅色 / 深色外观，或跟随系统"
         case .shortcuts:    return "自定义播放控制快捷键，仅在本应用窗口前台时生效"
         case .lyrics:       return "调整歌词面板与桌面歌词的字号、颜色等显示效果"
         case .musicLibrary: return "自定义文件夹"
@@ -44,8 +48,9 @@ struct SettingsView: View {
     @ObservedObject private var player = PlayerManager.shared
     @ObservedObject private var desktop = DesktopLyricsController.shared
     @ObservedObject private var lyricsPanel = LyricsPanelSettings.shared
+    @ObservedObject private var appearance = AppearanceSettings.shared
 
-    @State private var tab: SettingsTab = .shortcuts
+    @State private var tab: SettingsTab = .appearance
     @State private var hoveredTab: SettingsTab?
     /// 清空音乐库的二次确认弹窗
     @State private var showClearLibraryConfirm = false
@@ -54,7 +59,6 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             tabList
                 .frame(width: 168)
-            Divider()
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -81,8 +85,9 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 16)
             .frame(height: Theme.topBarHeight)
+            // 顶部区域与整窗底色一致（#F5F5F5），和侧边栏连成一体
+            .background(Theme.windowBackground)
 
-            Divider()
 
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(SettingsTab.allCases) { item in
@@ -129,6 +134,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var detail: some View {
         switch tab {
+        case .appearance:   appearancePane
         case .shortcuts:    shortcutsPane
         case .lyrics:       lyricsPane
         case .musicLibrary: musicLibraryPane
@@ -147,6 +153,55 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 20)
         .frame(height: Theme.topBarHeight)
+        // 顶部区域与整窗底色一致（#F5F5F5），和左侧标题行连成一条
+        .background(Theme.windowBackground)
+    }
+
+    // MARK: - 面板：外观（浅色 / 深色 / 自动）
+
+    private var appearancePane: some View {
+        VStack(spacing: 0) {
+            paneHeader(SettingsTab.appearance.subtitle)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    sectionTitle("外观模式")
+
+                    HStack(spacing: 20) {
+                        ForEach(AppearanceSettings.Mode.allCases) { mode in
+                            appearanceCard(mode)
+                        }
+                    }
+
+                    Text("「自动」跟随系统的浅色 / 深色外观；选择「浅色」或「深色」后，本 App 始终使用该外观。设置会被记住，下次启动继续生效。")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// 一张外观卡片：预览缩略图 + 下方文字；选中项外面套一圈强调色圆角描边
+    private func appearanceCard(_ mode: AppearanceSettings.Mode) -> some View {
+        let selected = appearance.mode == mode
+        return VStack(spacing: 9) {
+            AppearanceThumbnail(mode: mode)
+                .padding(4)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(selected ? Theme.caramel : Color.clear, lineWidth: 2.5)
+                )
+            Text(mode.label)
+                .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? .primary : Theme.secondary)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { appearance.mode = mode }
     }
 
     // MARK: - 面板一：快捷键
@@ -154,15 +209,13 @@ struct SettingsView: View {
     private var shortcutsPane: some View {
         VStack(spacing: 0) {
             paneHeader(SettingsTab.shortcuts.subtitle)
-            Divider().opacity(0.5)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
+                    sectionTitle("播放控制")
+
                     VStack(spacing: 0) {
-                        ForEach(Array(ShortcutAction.allCases.enumerated()), id: \.element.id) { index, action in
-                            if index > 0 {
-                                Divider().padding(.leading, 44)
-                            }
+                        ForEach(ShortcutAction.allCases, id: \.id) { action in
                             shortcutRow(for: action)
                         }
                     }
@@ -206,7 +259,6 @@ struct SettingsView: View {
     private var lyricsPane: some View {
         VStack(spacing: 0) {
             paneHeader(SettingsTab.lyrics.subtitle)
-            Divider().opacity(0.5)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -258,7 +310,6 @@ struct SettingsView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
 
-            Divider().padding(.leading, 44)
 
             // 效果预览：普通行 + 当前演唱行
             VStack(spacing: 10) {
@@ -292,14 +343,10 @@ struct SettingsView: View {
     private var desktopLyricsCard: some View {
         VStack(spacing: 0) {
             desktopSwitchRow
-            Divider().padding(.leading, 44)
             desktopFontSizeRow
-            Divider().padding(.leading, 44)
             desktopColorRow
             desktopPreviewRow
-            Divider()
             desktopLockRow
-            Divider().padding(.leading, 44)
             desktopPositionRow
         }
         .background(
@@ -443,7 +490,6 @@ struct SettingsView: View {
     private var musicLibraryPane: some View {
         VStack(spacing: 0) {
             paneHeader(SettingsTab.musicLibrary.subtitle)
-            Divider().opacity(0.5)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -479,19 +525,15 @@ struct SettingsView: View {
             } else {
                 ForEach(player.libraryFolders, id: \.path) { folder in
                     folderRow(folder)
-                    Divider().padding(.leading, 44)
                 }
             }
 
-            Divider().padding(.leading, 44)
 
             addFolderRow
 
-            Divider().padding(.leading, 44)
 
             updateMusicRow
 
-            Divider().padding(.leading, 44)
 
             clearLibraryRow
         }
@@ -682,5 +724,76 @@ struct SettingsView: View {
         panel.allowedContentTypes = [.audio, .folder]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         player.addLibraryFolder(url)
+    }
+}
+
+// MARK: - 外观预览缩略图
+
+/// 外观卡片里的预览缩略图：壁纸背景上画一个小窗口
+/// - 浅色：整窗浅色；深色：整窗深色；自动：左半浅色 + 右半深色
+private struct AppearanceThumbnail: View {
+
+    let mode: AppearanceSettings.Mode
+
+    var body: some View {
+        ZStack {
+            // 壁纸背景
+            LinearGradient(colors: [Color.purple.opacity(0.8),
+                                    Color.blue.opacity(0.75),
+                                    Color.green.opacity(0.65)],
+                           startPoint: .topLeading,
+                           endPoint: .bottomTrailing)
+
+            switch mode {
+            case .light:
+                windowPane(dark: false)
+            case .dark:
+                windowPane(dark: true)
+            case .auto:
+                ZStack {
+                    windowPane(dark: false)
+                    windowPane(dark: true)
+                        .mask(
+                            HStack(spacing: 0) {
+                                Color.clear.frame(maxWidth: .infinity)
+                                Color.black.frame(maxWidth: .infinity)
+                            }
+                        )
+                }
+            }
+        }
+        .frame(width: 112, height: 76)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    /// 小窗口：标题栏（红黄绿三点）+ 侧栏 + 内容区（一个蓝色强调块）
+    private func windowPane(dark: Bool) -> some View {
+        let content = dark ? Color(white: 0.13) : Color.white
+        let sidebar = dark ? Color(white: 0.07) : Color(white: 0.95)
+        return VStack(spacing: 0) {
+            HStack(spacing: 3) {
+                Circle().fill(Color.red).frame(width: 4, height: 4)
+                Circle().fill(Color.yellow).frame(width: 4, height: 4)
+                Circle().fill(Color.green).frame(width: 4, height: 4)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.top, 6)
+            .padding(.bottom, 5)
+
+            HStack(spacing: 0) {
+                sidebar.frame(width: 15)
+                ZStack(alignment: .topLeading) {
+                    content
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(Color.blue)
+                        .frame(width: 26, height: 9)
+                        .padding(5)
+                }
+            }
+        }
+        .background(content)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(8)
     }
 }
